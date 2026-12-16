@@ -1,0 +1,2373 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="cream">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cream Notes</title>
+<meta name="description" content="A calm, cream-coloured notes app.">
+<meta name="theme-color" content="#f0e9d9">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cream Notes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+/* ─────────────────────────── tokens ─────────────────────────── */
+:root{
+  --font-ui: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-editor: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  --editor-size: 15px;
+  --editor-lh: 1.65;
+  --editor-max: 92ch;
+  --sidebar-w: 264px;
+
+  /* cream defaults (JS overwrites from theme) */
+  --bg:#f6f1e6; --panel:#f0e9d9; --panel-2:#e7ddc9; --editor-bg:#faf6ec;
+  --text:#3a342b; --text-dim:#928977; --border:#e3d9c4;
+  --accent:#b57f3d; --accent-soft:#f0e0c6; --sel:rgba(181,127,61,.22);
+  --syn-str:#6f8a45; --syn-kw:#a35d3a; --syn-num:#b07c2a; --syn-com:#a99d88;
+  --syn-fn:#4d6f80; --syn-attr:#7d5a8c; --syn-tag:#a35d3a; --syn-head:#6b4d2a; --syn-op:#8a8171;
+}
+
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  font-family:var(--font-ui);
+  font-size:14px;
+  background:var(--bg);
+  color:var(--text);
+  overflow:hidden;
+  transition:background .28s ease, color .28s ease;
+  -webkit-font-smoothing:antialiased;
+}
+button,select,input,textarea{font-family:inherit;color:inherit}
+button{cursor:pointer}
+::selection{background:var(--sel)}
+
+/* ─────────────────────────── layout ─────────────────────────── */
+#app{display:flex;height:100vh;height:100dvh}
+
+/* sidebar */
+#sidebar{
+  width:var(--sidebar-w);min-width:180px;flex:0 0 auto;
+  background:var(--panel);border-right:1px solid var(--border);
+  display:flex;flex-direction:column;
+  transition:background .28s ease, border-color .28s ease;
+}
+.side-top{display:flex;align-items:center;justify-content:space-between;padding:18px 16px 12px}
+.brand{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:600;letter-spacing:.02em}
+.brand-mark{width:11px;height:11px;border-radius:3px;background:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.icon-btn{
+  border:1px solid transparent;background:none;color:var(--text-dim);
+  width:30px;height:30px;border-radius:8px;font-size:16px;line-height:1;
+  display:inline-flex;align-items:center;justify-content:center;transition:.15s;
+}
+.icon-btn:hover{background:var(--panel-2);color:var(--text)}
+
+.search-wrap{padding:0 12px 10px}
+#search{
+  width:100%;padding:8px 11px;border-radius:8px;border:1px solid var(--border);
+  background:var(--bg);font-size:12.5px;outline:none;transition:.15s;
+}
+#search:focus{border-color:var(--accent);background:var(--editor-bg)}
+#search::placeholder{color:var(--text-dim)}
+
+.filelist{flex:1;overflow-y:auto;padding:4px 8px 12px;scrollbar-width:thin}
+.filelist::-webkit-scrollbar{width:8px}
+.filelist::-webkit-scrollbar-thumb{background:var(--border);border-radius:8px;border:2px solid var(--panel)}
+
+.file-item{
+  display:flex;align-items:center;gap:9px;padding:8px 9px;border-radius:8px;
+  cursor:pointer;user-select:none;position:relative;transition:background .12s;
+}
+.file-item:hover{background:var(--panel-2)}
+.file-item.active{background:var(--panel-2)}
+.file-item.active::before{
+  content:'';position:absolute;left:-4px;top:50%;transform:translateY(-50%);
+  width:3px;height:17px;border-radius:2px;background:var(--accent);
+}
+.file-item.cut{opacity:.42}
+.fi-ext{
+  font:600 9px/1 var(--font-editor);letter-spacing:.05em;text-transform:uppercase;
+  color:var(--text-dim);background:var(--bg);border:1px solid var(--border);
+  padding:3px 4px;border-radius:4px;min-width:26px;text-align:center;flex:0 0 auto;
+}
+.fi-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+
+.side-bottom{display:flex;gap:6px;padding:10px 12px 14px;border-top:1px solid var(--border);flex-wrap:wrap}
+.text-btn{
+  flex:1;min-width:70px;padding:7px 8px;border-radius:8px;border:1px solid var(--border);
+  background:transparent;color:var(--text-dim);font-size:11.5px;transition:.15s;
+}
+.text-btn:hover{background:var(--panel-2);color:var(--text)}
+
+#resizer{width:5px;flex:0 0 auto;cursor:col-resize;background:transparent;transition:background .15s}
+#resizer:hover{background:var(--accent-soft)}
+
+/* main */
+#main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--editor-bg);transition:background .28s ease}
+#topbar{
+  display:flex;align-items:center;gap:12px;padding:14px 26px 10px;
+  border-bottom:1px solid transparent;
+}
+#title{
+  flex:1;min-width:0;border:0;background:none;outline:none;
+  font-size:19px;font-weight:600;letter-spacing:-.01em;color:var(--text);
+  padding:4px 0;
+}
+#title::placeholder{color:var(--text-dim);opacity:.55}
+.top-right{display:flex;align-items:center;gap:8px}
+#lang{
+  border:1px solid var(--border);background:var(--panel);border-radius:7px;
+  font-size:11.5px;padding:5px 7px;outline:none;color:var(--text-dim);cursor:pointer;
+}
+.save-state{font-size:11.5px;color:var(--text-dim);min-width:52px;text-align:right;transition:opacity .3s}
+
+/* editor */
+#editor-wrap{flex:1;min-height:0;display:flex;justify-content:center;overflow:hidden}
+.editor-col{
+  width:100%;max-width:var(--editor-max);margin:0 auto;display:flex;
+  font-family:var(--font-editor);font-size:var(--editor-size);line-height:var(--editor-lh);
+}
+#gutter{
+  display:none;flex:0 0 auto;width:3.4em;text-align:right;padding:30px 8px 140px 0;
+  color:var(--text-dim);opacity:.5;overflow:hidden;user-select:none;
+  font-family:var(--font-editor);font-size:var(--editor-size);line-height:var(--editor-lh);
+  white-space:pre;
+}
+body.show-lines #gutter{display:block}
+
+#editor-inner{position:relative;flex:1;min-width:0;overflow:hidden}
+
+#highlight,#editor{
+  position:absolute;inset:0;margin:0;border:0;
+  padding:30px 30px 140px 2px;
+  font-family:var(--font-editor);font-size:var(--editor-size);line-height:var(--editor-lh);
+  white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;tab-size:2;
+  scrollbar-width:none;
+}
+#highlight::-webkit-scrollbar,#editor::-webkit-scrollbar{display:none}
+#highlight{overflow:auto;pointer-events:none;color:var(--text)}
+#highlight code{font:inherit;white-space:inherit}
+#editor{
+  overflow:auto;resize:none;outline:none;background:transparent;
+  color:transparent;caret-color:var(--accent);
+}
+#editor::placeholder{color:var(--text-dim);opacity:.5}
+body.no-wrap #highlight,body.no-wrap #editor{white-space:pre;overflow-wrap:normal}
+
+/* syntax */
+.t-com{color:var(--syn-com);font-style:italic}
+.t-str{color:var(--syn-str)}
+.t-kw{color:var(--syn-kw)}
+.t-num{color:var(--syn-num)}
+.t-fn{color:var(--syn-fn)}
+.t-attr{color:var(--syn-attr)}
+.t-tag{color:var(--syn-tag)}
+.t-head{color:var(--syn-head);font-weight:600}
+.t-op{color:var(--syn-op)}
+.t-code{color:var(--syn-str);opacity:.85}
+
+/* status */
+#statusbar{
+  display:flex;gap:18px;padding:7px 30px;font-size:11px;color:var(--text-dim);
+  border-top:1px solid var(--border);letter-spacing:.02em;
+}
+body.hide-status #statusbar{display:none}
+
+/* ─────────────────────────── context menu ─────────────────────────── */
+.ctxmenu{
+  position:fixed;z-index:1200;min-width:186px;padding:5px;
+  background:var(--panel);border:1px solid var(--border);border-radius:11px;
+  box-shadow:0 14px 40px rgba(0,0,0,.16), 0 2px 6px rgba(0,0,0,.06);
+  animation:pop .12s ease;
+}
+@keyframes pop{from{opacity:0;transform:translateY(-4px) scale(.98)}to{opacity:1;transform:none}}
+.ctx-item{
+  display:flex;justify-content:space-between;align-items:center;gap:18px;width:100%;
+  padding:7px 10px;border:0;background:none;color:var(--text);font-size:12.5px;
+  text-align:left;border-radius:7px;transition:background .1s;
+}
+.ctx-item:hover:not(:disabled){background:var(--panel-2)}
+.ctx-item:disabled{opacity:.38;cursor:default}
+.ctx-item.danger{color:#c0563f}
+.ctx-item kbd{font:11px var(--font-ui);color:var(--text-dim)}
+.ctx-sep{height:1px;background:var(--border);margin:5px 6px}
+
+/* ─────────────────────────── settings ─────────────────────────── */
+.settings{
+  position:fixed;inset:0;z-index:1000;display:flex;justify-content:flex-end;
+  background:rgba(20,15,8,.22);backdrop-filter:blur(2px);animation:fade .18s ease;
+}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.settings[hidden]{display:none}
+.settings-panel{
+  width:min(430px,100%);height:100%;background:var(--panel);
+  border-left:1px solid var(--border);display:flex;flex-direction:column;
+  animation:slide .22s cubic-bezier(.3,.8,.3,1);
+}
+@keyframes slide{from{transform:translateX(30px);opacity:.4}to{transform:none;opacity:1}}
+.settings-panel header{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:20px 22px 12px;border-bottom:1px solid var(--border);
+}
+.settings-panel h2{margin:0;font-size:15px;font-weight:600}
+.settings-body{flex:1;overflow-y:auto;padding:6px 22px 40px}
+.settings-body section{padding:18px 0;border-bottom:1px solid var(--border)}
+.settings-body section:last-child{border-bottom:0}
+.settings-body h3{
+  margin:0 0 12px;font-size:10.5px;font-weight:600;text-transform:uppercase;
+  letter-spacing:.09em;color:var(--text-dim);
+}
+.row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:6px 0}
+.row label{font-size:13px;color:var(--text)}
+.row select{
+  border:1px solid var(--border);background:var(--bg);border-radius:7px;
+  padding:6px 8px;font-size:12.5px;outline:none;max-width:190px;cursor:pointer;
+}
+.range{display:flex;align-items:center;gap:9px}
+.range input[type=range]{
+  width:120px;accent-color:var(--accent);cursor:pointer;background:transparent;
+}
+.range b{font-size:12px;font-weight:600;min-width:32px;text-align:right;color:var(--text-dim)}
+.range .unit{font-size:11px;color:var(--text-dim)}
+.check{display:flex;align-items:center;gap:9px;padding:7px 0;font-size:13px;cursor:pointer}
+.check input{accent-color:var(--accent);width:15px;height:15px;cursor:pointer}
+.check em{font-style:normal;color:var(--text-dim);font-size:11.5px}
+.btn-row{display:flex;gap:7px;flex-wrap:wrap}
+.mini{
+  padding:7px 11px;border-radius:8px;border:1px solid var(--border);
+  background:var(--bg);font-size:11.5px;color:var(--text);transition:.15s;
+}
+.mini:hover{background:var(--panel-2)}
+.mini.danger{color:#c0563f}
+.hint{font-size:11.5px;line-height:1.55;color:var(--text-dim);margin:10px 0 0}
+.hint code{font-family:var(--font-editor);font-size:11px;background:var(--bg);padding:1px 4px;border-radius:4px}
+
+body.reduce-motion *{animation:none!important;transition:none!important}
+
+@media (max-width:720px){
+  #sidebar{position:absolute;z-index:50;height:100%;box-shadow:0 0 40px rgba(0,0,0,.15)}
+  #resizer{display:none}
+}
+
+/* ───────────── v2: motion, collapsible sidebar, AI, modals, toasts ───────────── */
+#app{animation:appIn .55s ease both}
+@keyframes appIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+#sidebar{overflow:hidden;transition:width .32s cubic-bezier(.4,0,.2,1),min-width .32s cubic-bezier(.4,0,.2,1),background .28s ease,border-color .28s ease}
+#sidebar>*{width:var(--sidebar-w);min-width:180px}
+body.side-collapsed #sidebar{width:0;min-width:0;border-right-width:0;visibility:hidden;transition:width .32s cubic-bezier(.4,0,.2,1),min-width .32s cubic-bezier(.4,0,.2,1),visibility 0s .32s}
+body.side-collapsed #resizer{display:none}
+body.resizing #sidebar{transition:none}
+#btn-side svg{display:block}
+.sb-l{transition:opacity .3s}
+body.side-collapsed .sb-l{opacity:.3}
+.file-item.enter{animation:itemIn .38s cubic-bezier(.2,.7,.3,1) both}
+@keyframes itemIn{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:none}}
+#editor-inner.swap{animation:swapIn .3s ease}
+@keyframes swapIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+.icon-btn:active,.ai-fab:active{transform:scale(.92)}
+.text-btn,.mini{transition:.15s}
+.text-btn:hover,.mini:hover{transform:translateY(-1px)}
+
+/* AI chat */
+:root{--fab-b:46px}
+body.hide-status{--fab-b:20px}
+.ai-fab{position:fixed;right:22px;bottom:var(--fab-b);z-index:900;width:40px;height:40px;border-radius:50%;border:0;
+  background:var(--accent);color:var(--editor-bg);font-size:17px;box-shadow:0 6px 18px rgba(0,0,0,.18);
+  transition:transform .2s cubic-bezier(.3,.8,.3,1),box-shadow .2s,bottom .3s}
+.ai-fab:hover{transform:scale(1.08);box-shadow:0 8px 22px rgba(0,0,0,.24)}
+.ai-fab span{display:block;transition:transform .3s cubic-bezier(.3,.8,.3,1)}
+.ai-fab.open span{transform:rotate(135deg)}
+.ai-panel{position:fixed;right:22px;bottom:calc(var(--fab-b) + 52px);z-index:900;width:min(380px,calc(100vw - 24px));
+  height:min(540px,calc(100dvh - 130px));display:flex;flex-direction:column;background:var(--panel);
+  border:1px solid var(--border);border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.2);overflow:hidden;
+  opacity:0;visibility:hidden;transform:translateY(14px) scale(.97);transform-origin:bottom right;
+  transition:opacity .22s ease,transform .26s cubic-bezier(.3,.8,.3,1),visibility 0s .26s}
+.ai-panel.open{opacity:1;visibility:visible;transform:none;transition-delay:0s}
+.ai-head{display:flex;align-items:center;gap:6px;padding:12px 12px 10px 16px;border-bottom:1px solid var(--border)}
+.ai-head b{flex:1;font-size:13px;font-weight:600}
+#ai-msgs{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;scrollbar-width:thin}
+.ai-empty{margin:auto;text-align:center;font-size:12.5px;line-height:1.6;color:var(--text-dim);padding:0 18px}
+.am{display:flex;flex-direction:column;max-width:88%;animation:itemIn .3s ease both}
+.am.user{align-self:flex-end;align-items:flex-end}
+.ab{padding:9px 12px;border-radius:13px;font-size:13px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.am.user .ab{background:var(--accent-soft);border-bottom-right-radius:4px}
+.am.assistant .ab{background:var(--editor-bg);border:1px solid var(--border);border-bottom-left-radius:4px}
+.ab code{font-family:var(--font-editor);font-size:11.5px;background:var(--panel-2);padding:1px 4px;border-radius:4px}
+.ab pre{margin:6px 0 0;padding:8px 10px;background:var(--panel-2);border-radius:8px;overflow-x:auto;white-space:pre}
+.ab pre code{background:none;padding:0}
+.aa{display:flex;gap:4px;margin-top:3px}
+.aa button{border:0;background:none;color:var(--text-dim);font-size:11px;padding:2px 6px;border-radius:5px;transition:.15s}
+.aa button:hover{background:var(--panel-2);color:var(--text)}
+.typing .ab{display:flex;gap:4px;padding:13px 14px}
+.typing .ab i{width:6px;height:6px;border-radius:50%;background:var(--text-dim);animation:dot 1s infinite ease-in-out}
+.typing .ab i:nth-child(2){animation-delay:.15s}.typing .ab i:nth-child(3){animation-delay:.3s}
+@keyframes dot{0%,80%,100%{opacity:.25;transform:none}40%{opacity:1;transform:translateY(-3px)}}
+.ai-foot{padding:10px 12px 12px;border-top:1px solid var(--border)}
+.ai-note{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--text-dim);margin:0 2px 8px;cursor:pointer}
+.ai-note input{accent-color:var(--accent)}
+.ai-row{display:flex;gap:8px;align-items:flex-end}
+#ai-input{flex:1;resize:none;max-height:120px;padding:8px 11px;border-radius:10px;border:1px solid var(--border);
+  background:var(--bg);font-size:13px;line-height:1.45;outline:none;transition:.15s}
+#ai-input:focus{border-color:var(--accent);background:var(--editor-bg)}
+#ai-send{width:34px;height:34px;border-radius:50%;border:0;background:var(--accent);color:var(--editor-bg);font-size:15px;transition:.15s}
+#ai-send:disabled{opacity:.4;cursor:default}
+
+/* modals */
+.modal-back{position:fixed;inset:0;z-index:3000;display:flex;align-items:center;justify-content:center;padding:20px;
+  background:rgba(20,15,8,.3);backdrop-filter:blur(3px);animation:fade .18s ease}
+.modal-back.out{opacity:0;transition:opacity .18s}
+.modal{width:min(400px,100%);background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:22px 22px 18px;
+  box-shadow:0 24px 60px rgba(0,0,0,.28);animation:modalIn .26s cubic-bezier(.3,.8,.3,1)}
+.modal-back.out .modal{transform:scale(.97) translateY(6px);transition:transform .18s}
+@keyframes modalIn{from{opacity:0;transform:translateY(12px) scale(.96)}to{opacity:1;transform:none}}
+.modal h3{margin:0 0 8px;font-size:15px;font-weight:600;letter-spacing:-.005em}
+.modal-body{font-size:13px;line-height:1.6;color:var(--text-dim)}
+.modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
+.mbtn{padding:8px 15px;border-radius:9px;border:1px solid var(--border);background:var(--bg);font-size:12.5px;transition:.15s}
+.mbtn:hover{background:var(--panel-2)}
+.mbtn.primary{background:var(--accent);border-color:var(--accent);color:var(--editor-bg)}
+.mbtn.primary:hover{filter:brightness(1.07)}
+.mbtn.danger{background:#c0563f;border-color:#c0563f;color:#fff}
+.ai-form{display:flex;flex-direction:column;gap:12px;color:var(--text)}
+.ai-form label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--text-dim)}
+.ai-form input,.ai-form select{padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);font-size:13px;outline:none;color:var(--text)}
+.ai-form input:focus,.ai-form select:focus{border-color:var(--accent)}
+
+/* notifications */
+#toasts{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:3500;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
+.nt{position:relative;overflow:hidden;pointer-events:auto;display:flex;align-items:center;gap:10px;max-width:min(420px,88vw);
+  padding:10px 12px 10px 13px;border-radius:12px;background:var(--text);color:var(--bg);font-size:12.5px;
+  box-shadow:0 10px 30px rgba(0,0,0,.2);animation:ntIn .3s cubic-bezier(.3,.8,.3,1)}
+.nt.out{opacity:0;transform:translateY(8px) scale(.97);transition:.26s ease}
+@keyframes ntIn{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
+.nt i{flex:0 0 auto;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font:700 10px/1 var(--font-ui);font-style:normal;background:var(--accent);color:var(--editor-bg)}
+.nt.ok i::before{content:'✓'}.nt.warn i::before{content:'!'}.nt.warn i{background:#d9705a}
+.nt button{border:0;background:none;color:inherit;opacity:.5;font-size:11px;padding:2px 4px;border-radius:5px}
+.nt button:hover{opacity:1}
+.nt::after{content:'';position:absolute;left:0;bottom:0;height:2px;width:100%;background:var(--accent);opacity:.7;transform-origin:left;animation:ntBar var(--nt-t,3.4s) linear forwards}
+@keyframes ntBar{to{transform:scaleX(0)}}
+
+/* ───────────── v3: backgrounds, wallpapers, shops ───────────── */
+.row[hidden]{display:none}
+.swatch{width:42px;height:28px;padding:2px;border:1px solid var(--border);border-radius:7px;background:var(--bg);cursor:pointer}
+.wthumb{width:38px;height:26px;border-radius:6px;border:1px solid var(--border);background:var(--bg) center/cover}
+#sidebar{background:var(--side-bg,var(--panel))}
+@media (min-width:721px){#sidebar{position:relative}}
+#sidebar>*{position:relative;z-index:1}
+#main{background:var(--ed-bg,var(--editor-bg))}
+#editor-wrap{position:relative}
+.editor-col{position:relative;z-index:1}
+body.side-wall #sidebar::before,body.side-wall #sidebar::after,body.ed-wall #editor-wrap::before,body.ed-wall #editor-wrap::after{content:'';position:absolute;pointer-events:none;z-index:0}
+body.side-wall #sidebar::before{inset:-24px;background-image:var(--side-img);background-size:var(--side-size,cover);background-position:center;filter:blur(var(--side-blur,0px));animation:fade .5s ease}
+body.side-wall #sidebar::after{inset:0;background:var(--panel);opacity:var(--side-veil,.45)}
+body.ed-wall #editor-wrap::before{inset:-24px;background-image:var(--ed-img);background-size:var(--ed-size,cover);background-position:center;filter:blur(var(--ed-blur,0px));animation:fade .5s ease}
+body.ed-wall #editor-wrap::after{inset:0;background:var(--editor-bg);opacity:var(--ed-veil,.55)}
+.modal.shop{width:min(680px,100%);max-height:min(640px,100%);display:flex;flex-direction:column}
+.shop-head{display:flex;align-items:center;justify-content:space-between}
+.shop-bar{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 12px}
+.seg{display:inline-flex;padding:3px;border-radius:9px;background:var(--panel-2);gap:2px}
+.seg button{border:0;background:none;padding:5px 11px;border-radius:7px;font-size:12px;color:var(--text-dim);transition:.15s}
+.seg button.on{background:var(--bg);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.shop-grid{flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;padding:4px 2px;scrollbar-width:thin}
+.sc{position:relative;display:flex;flex-direction:column;gap:2px;padding:7px;border:1px solid var(--border);border-radius:12px;background:var(--bg);cursor:pointer;transition:transform .18s,box-shadow .18s,border-color .18s;animation:itemIn .3s both}
+.sc:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(0,0,0,.12)}
+.sc.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.sp{position:relative;height:84px;border-radius:8px;border:1px solid var(--border);background-position:center;background-size:cover;margin-bottom:5px;overflow:hidden;display:grid;place-items:center}
+.sc b{font-size:12.5px;font-weight:600;color:var(--text)}
+.sc small{font-size:11px;color:var(--text-dim)}
+.plus{font-size:24px;color:var(--text-dim)}
+.sp i{position:absolute;left:0;top:0;bottom:0;width:28%}
+.sp u{position:absolute;left:36%;top:14px;width:34%;height:6px;border-radius:3px}
+.sp s{position:absolute;left:36%;top:30px;width:52%;height:4px;border-radius:2px;opacity:.55}
+.sp s::after{content:'';position:absolute;left:0;top:10px;width:70%;height:4px;border-radius:2px;background:inherit}
+.scx{position:absolute;top:10px;right:10px;width:22px;height:22px;border-radius:50%;border:0;background:rgba(0,0,0,.5);color:#fff;font-size:10px;opacity:0;transition:.15s}
+.sc:hover .scx{opacity:1}
+
+/* ───────────── v4: cursor, palette, trash, AI actions ───────────── */
+body.cc,body.cc *{cursor:none!important}
+body.cc textarea,body.cc input:not([type=checkbox]):not([type=range]):not([type=color]):not([type=file]){cursor:text!important}
+.cur-dot,.cur-ring{position:fixed;left:0;top:0;z-index:9999;pointer-events:none;border-radius:50%;opacity:0;
+  transition:opacity .2s ease,width .22s cubic-bezier(.3,.8,.3,1),height .22s cubic-bezier(.3,.8,.3,1),margin .22s cubic-bezier(.3,.8,.3,1),background .2s,border-color .2s}
+.cur-dot{width:6px;height:6px;margin:-3px 0 0 -3px;background:var(--accent)}
+.cur-ring{width:28px;height:28px;margin:-14px 0 0 -14px;border:1.5px solid var(--accent)}
+body.cc .cur-dot,body.cc .cur-ring{opacity:1}
+body.cc.cc-text .cur-dot,body.cc.cc-text .cur-ring,body.cc.cc-out .cur-dot,body.cc.cc-out .cur-ring{opacity:0}
+.cur-ring.hov{width:42px;height:42px;margin:-21px 0 0 -21px;background:var(--sel);border-color:transparent}
+.cur-ring.down{width:20px;height:20px;margin:-10px 0 0 -10px}
+.pal-back{align-items:flex-start;padding-top:14vh}
+.modal.pal{width:min(520px,100%);padding:6px 6px 8px}
+.pal input{width:100%;padding:12px 14px;border:0;border-bottom:1px solid var(--border);background:none;font-size:14px;outline:none;color:var(--text);margin-bottom:6px}
+.pal-list{max-height:320px;overflow-y:auto;scrollbar-width:thin}
+.pi{display:flex;justify-content:space-between;gap:12px;padding:8px 12px;border-radius:9px;font-size:13px;cursor:pointer;color:var(--text)}
+.pi.on{background:var(--panel-2)}
+.pi span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pi em{font-style:normal;font-size:11px;color:var(--text-dim);flex:0 0 auto}
+.pal-none,.tr-none{padding:16px;text-align:center;font-size:12.5px;color:var(--text-dim)}
+.tr{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border)}
+.tr span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
+.tr small{color:var(--text-dim);font-size:11px;margin-right:4px}
+.ai-prev{white-space:pre-wrap;max-height:260px;overflow:auto;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--editor-bg);color:var(--text);font-size:13px;line-height:1.55}
+.nt .nt-act{opacity:1;color:var(--accent-soft);font-weight:600;font-size:12px;padding:3px 8px}
+.nt .nt-act:hover{background:rgba(128,128,128,.25)}
+
+/* ───────────── v5: folders ───────────── */
+.tools{display:flex;gap:2px}
+.folder{display:flex;align-items:center;gap:7px;padding:7px 8px 7px 7px;margin-top:4px;border-radius:8px;cursor:pointer;user-select:none;color:var(--text-dim);font-size:12px;font-weight:600;letter-spacing:.02em;transition:background .15s,color .15s}
+.folder:hover{background:var(--panel-2);color:var(--text)}
+.folder .chev{font-size:10px;width:10px;text-align:center;transition:transform .22s cubic-bezier(.3,.8,.3,1)}
+.folder.open .chev{transform:rotate(90deg)}
+.fo-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.folder small{font-weight:400;font-size:11px;opacity:.7}
+.fo-more{border:0;background:none;color:inherit;width:22px;height:22px;border-radius:6px;opacity:0;transition:.15s;font-size:14px;line-height:1}
+.folder:hover .fo-more{opacity:.8}
+.fo-more:hover{background:var(--border);opacity:1}
+.folder.loose{cursor:default;padding-left:9px}
+.folder.loose:hover{background:none;color:var(--text-dim)}
+.folder.drop,.file-item.drop{background:var(--accent-soft);color:var(--text);outline:1.5px dashed var(--accent);outline-offset:-2px}
+.fo-body{display:grid;grid-template-rows:0fr;transition:grid-template-rows .26s cubic-bezier(.4,0,.2,1)}
+.fo-body.open{grid-template-rows:1fr}
+.fo-in{overflow:hidden;min-height:0}
+.file-item.nested{margin-left:14px}
+.file-item.dragging{opacity:.4}
+.fo-empty{padding:6px 10px 6px 26px;font-size:11.5px;color:var(--text-dim)}
+button[hidden]{display:none!important}
+body{overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <aside id="sidebar">
+    <div class="side-top">
+      <div class="brand"><span class="brand-mark"></span><span>Cream Notes</span></div>
+      <div class="tools"><button class="icon-btn" id="btn-folder" title="New folder" aria-label="New folder"><svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 5.5A1.5 1.5 0 0 1 3.5 4h3l1.5 1.8h6A1.5 1.5 0 0 1 15.5 7.3v5.2A1.5 1.5 0 0 1 14 14H3.5A1.5 1.5 0 0 1 2 12.5zM9 8.2v3.4M7.3 9.9h3.4"/></svg></button><button class="icon-btn" id="btn-new" title="New note (Ctrl+N)">+</button></div>
+    </div>
+    <div class="search-wrap">
+      <input id="search" type="search" placeholder="Search notes…" autocomplete="off" spellcheck="false">
+    </div>
+    <div id="filelist" class="filelist"></div>
+    <div class="side-bottom">
+      <button class="text-btn" id="btn-import">Import</button>
+      <button class="text-btn" id="btn-export-all">Export</button>
+      <button class="text-btn" id="btn-settings">Settings</button>
+    </div>
+  </aside>
+
+  <div id="resizer"></div>
+
+  <main id="main">
+    <header id="topbar">
+      <button class="icon-btn" id="btn-side" title="Toggle sidebar (Ctrl+B)" aria-label="Toggle sidebar"><svg viewBox="0 0 18 18" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="14" height="12" rx="3"/><path class="sb-l" d="M7 3v12"/></svg></button>
+      <input id="title" placeholder="Untitled" spellcheck="false" autocomplete="off">
+      <div class="top-right">
+        <select id="lang" title="Syntax language"></select>
+        <span id="save-state" class="save-state">Saved</span>
+        <button class="icon-btn" id="btn-more" title="More">⋯</button>
+      </div>
+    </header>
+
+    <div id="editor-wrap">
+      <div class="editor-col">
+        <div id="gutter"></div>
+        <div id="editor-inner">
+          <pre id="highlight" aria-hidden="true"><code id="hl-code"></code></pre>
+          <textarea id="editor" spellcheck="false" placeholder="Start writing…"></textarea>
+        </div>
+      </div>
+    </div>
+
+    <footer id="statusbar">
+      <span id="stat-words">0 words</span>
+      <span id="stat-chars">0 chars</span>
+      <span id="stat-lines">0 lines</span>
+      <span id="stat-lang" style="margin-left:auto">txt</span>
+    </footer>
+  </main>
+</div>
+
+<div id="ctxmenu" class="ctxmenu" hidden></div>
+
+<aside id="settings" class="settings" hidden>
+  <div class="settings-panel">
+    <header>
+      <h2>Settings</h2>
+      <button class="icon-btn" id="settings-close" aria-label="Close">✕</button>
+    </header>
+    <div class="settings-body">
+
+      <section>
+        <h3>Theme</h3>
+        <div class="row">
+          <label for="set-theme">Active theme</label>
+          <select id="set-theme" data-set="theme"></select>
+        </div>
+        <div class="row">
+          <label>Custom themes</label>
+          <div class="btn-row">
+            <button class="mini" id="theme-import">Import…</button>
+            <button class="mini" id="theme-export">Export active</button>
+            <button class="mini danger" id="theme-delete">Delete</button>
+          </div>
+        </div>
+        <div class="row"><label>Theme shop</label><button class="mini" id="theme-shop">Browse…</button></div>
+        <p class="hint">A theme is a JSON file: <code>{"name":"…","vars":{"--bg":"#fff"}}</code>. Export the active theme and edit it to build your own.</p>
+      </section>
+
+      <section>
+        <h3>Sidebar background</h3>
+        <div class="row"><label for="set-sidemode">Background</label><select id="set-sidemode" data-set="sideMode"><option value="theme">Theme default</option><option value="color">Solid colour</option><option value="wall">Wallpaper / image</option></select></div>
+        <div class="row" data-when="sideMode:color"><label for="set-sidecolor">Colour</label><input type="color" id="set-sidecolor" class="swatch" data-set="sideColor"></div>
+        <div class="row" data-when="sideMode:wall"><label>Image</label><div class="btn-row"><span class="wthumb" data-thumb="side"></span><button class="mini" data-shop="side">Shop…</button><button class="mini" data-imp="side">Import…</button></div></div>
+        <div class="row" data-when="sideMode:wall"><label for="set-sideblur">Blur</label><div class="range"><input id="set-sideblur" type="range" min="0" max="16" step="1" data-set="sideBlur"><b data-out="sideBlur">0</b><span class="unit">px</span></div></div>
+        <div class="row" data-when="sideMode:wall"><label for="set-sideveil">Theme tint</label><div class="range"><input id="set-sideveil" type="range" min="0" max="95" step="1" data-set="sideVeil"><b data-out="sideVeil">45</b><span class="unit">%</span></div></div>
+      </section>
+
+      <section>
+        <h3>Editor wallpaper</h3>
+        <div class="row"><label for="set-edmode">Background</label><select id="set-edmode" data-set="edMode"><option value="theme">Theme default</option><option value="color">Solid colour</option><option value="wall">Wallpaper / image</option></select></div>
+        <div class="row" data-when="edMode:color"><label for="set-edcolor">Colour</label><input type="color" id="set-edcolor" class="swatch" data-set="edColor"></div>
+        <div class="row" data-when="edMode:wall"><label>Image</label><div class="btn-row"><span class="wthumb" data-thumb="ed"></span><button class="mini" data-shop="ed">Shop…</button><button class="mini" data-imp="ed">Import…</button></div></div>
+        <div class="row" data-when="edMode:wall"><label for="set-edblur">Blur</label><div class="range"><input id="set-edblur" type="range" min="0" max="16" step="1" data-set="edBlur"><b data-out="edBlur">0</b><span class="unit">px</span></div></div>
+        <div class="row" data-when="edMode:wall"><label for="set-edveil">Theme tint</label><div class="range"><input id="set-edveil" type="range" min="0" max="95" step="1" data-set="edVeil"><b data-out="edVeil">45</b><span class="unit">%</span></div></div>
+      </section>
+
+      <section>
+        <h3>Typography</h3>
+        <div class="row"><label for="set-font-editor">Editor font</label><select id="set-font-editor" data-set="fontEditor"></select></div>
+        <div class="row"><label for="set-font-ui">Interface font</label><select id="set-font-ui" data-set="fontUI"></select></div>
+        <div class="row"><label for="set-fontsize">Font size</label>
+          <div class="range"><input id="set-fontsize" type="range" min="12" max="26" step="1" data-set="fontSize"><b data-out="fontSize">15</b></div>
+        </div>
+        <div class="row"><label for="set-lineheight">Line height</label>
+          <div class="range"><input id="set-lineheight" type="range" min="1.2" max="2.2" step="0.05" data-set="lineHeight"><b data-out="lineHeight">1.65</b></div>
+        </div>
+        <div class="row"><label for="set-width">Text width</label>
+          <div class="range"><input id="set-width" type="range" min="50" max="140" step="2" data-set="editorWidth"><b data-out="editorWidth">92</b></div>
+        </div>
+        <div class="row"><label for="set-sidebar">Sidebar width</label>
+          <div class="range"><input id="set-sidebar" type="range" min="200" max="420" step="4" data-set="sidebarWidth"><b data-out="sidebarWidth">264</b></div>
+        </div>
+      </section>
+
+      <section>
+        <h3>Editor</h3>
+        <label class="check"><input type="checkbox" data-set="wrap"><span>Word wrap</span></label>
+        <label class="check"><input type="checkbox" data-set="lineNumbers"><span>Line numbers <em>(word wrap off)</em></span></label>
+        <label class="check"><input type="checkbox" data-set="spellcheck"><span>Spellcheck</span></label>
+        <label class="check"><input type="checkbox" data-set="showStatus"><span>Show status bar</span></label>
+      </section>
+
+      <section>
+        <h3>Behaviour</h3>
+        <label class="check"><input type="checkbox" data-set="confirmDelete"><span>Ask before deleting</span></label>
+        <label class="check"><input type="checkbox" data-set="reduceMotion"><span>Reduce motion</span></label>
+        <label class="check"><input type="checkbox" data-set="customCursor"><span>Custom cursor</span></label>
+        <div class="row"><label for="set-autosave">Autosave delay</label>
+          <div class="range"><input id="set-autosave" type="range" min="0" max="1500" step="50" data-set="autoSaveMs"><b data-out="autoSaveMs">400</b><span class="unit">ms</span></div>
+        </div>
+      </section>
+
+      <section>
+        <h3>Data</h3>
+        <div class="btn-row">
+          <button class="mini" id="data-export">Export all</button>
+          <button class="mini" id="data-import">Import data</button>
+          <button class="mini" id="data-trash">Trash</button>
+          <button class="mini" id="pwa-install" hidden>Install app</button>
+          <button class="mini danger" id="data-reset">Reset everything</button>
+        </div>
+        <p class="hint">Everything lives in this browser's local storage. No account, no cloud, no network.</p>
+      </section>
+
+    </div>
+  </div>
+</aside>
+
+<button class="ai-fab" id="ai-fab" title="Ask AI (Ctrl+/)" aria-label="Toggle AI chat"><span>✦</span></button>
+<section class="ai-panel" id="ai-panel" aria-label="AI chat">
+  <div class="ai-head"><b>Ask AI</b>
+    <button class="icon-btn" id="ai-new" title="New chat">↺</button>
+    <button class="icon-btn" id="ai-cfg" title="AI settings">⚙</button>
+  </div>
+  <div id="ai-msgs"><div class="ai-empty">Ask anything, or have me help with what you’re writing.<br>Turn on “Use current note” to share it as context.</div></div>
+  <div class="ai-foot">
+    <label class="ai-note"><input type="checkbox" id="ai-usenote"> Use current note as context</label>
+    <div class="ai-row"><textarea id="ai-input" rows="1" placeholder="Message…" spellcheck="false"></textarea><button id="ai-send" title="Send">↑</button></div>
+  </div>
+</section>
+<div id="toasts" aria-live="polite"></div>
+<input type="file" id="file-picker" multiple hidden>
+<input type="file" id="theme-picker" accept=".json,application/json" hidden>
+<input type="file" id="data-picker" accept=".json,application/json" hidden>
+<input type="file" id="img-picker" accept="image/*" hidden>
+
+<script>
+(function(){
+'use strict';
+
+/* ══════════════════════════════════════════════════════════════
+   1. CONSTANTS
+   ══════════════════════════════════════════════════════════════ */
+const STORE_KEY = 'creamnotes.v1';
+
+const FONTS = {
+  'ui-sans'      : 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+  'ui-serif'     : '"Iowan Old Style", Palatino, Georgia, serif',
+  'editor-mono'  : 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
+  'editor-serif' : '"Iowan Old Style", Palatino, Georgia, serif',
+  'editor-sans'  : 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+  'editor-slab'  : '"Rockwell", "Courier New", Georgia, serif'
+};
+const FONT_LABELS = {
+  'ui-sans':'System Sans', 'ui-serif':'System Serif', 'editor-mono':'Mono',
+  'editor-serif':'Serif', 'editor-sans':'Sans', 'editor-slab':'Slab'
+};
+
+const BUILTIN_THEMES = {
+  cream: {
+    name:'Cream',
+    vars:{
+      '--bg':'#f6f1e6','--panel':'#f0e9d9','--panel-2':'#e7ddc9','--editor-bg':'#faf6ec',
+      '--text':'#3a342b','--text-dim':'#928977','--border':'#e3d9c4',
+      '--accent':'#b57f3d','--accent-soft':'#f0e0c6','--sel':'rgba(181,127,61,.22)',
+      '--syn-str':'#6f8a45','--syn-kw':'#a35d3a','--syn-num':'#b07c2a','--syn-com':'#a99d88',
+      '--syn-fn':'#4d6f80','--syn-attr':'#7d5a8c','--syn-tag':'#a35d3a','--syn-head':'#6b4d2a','--syn-op':'#8a8171'
+    }
+  },
+  paper: {
+    name:'Paper',
+    vars:{
+      '--bg':'#fafaf7','--panel':'#f2f2ee','--panel-2':'#e8e8e2','--editor-bg':'#ffffff',
+      '--text':'#2c2c2a','--text-dim':'#8a8a82','--border':'#e2e2da',
+      '--accent':'#5f7a52','--accent-soft':'#e4ebdf','--sel':'rgba(95,122,82,.20)',
+      '--syn-str':'#4f7a4a','--syn-kw':'#8a5b3a','--syn-num':'#9a7326','--syn-com':'#a3a29a',
+      '--syn-fn':'#3f6b80','--syn-attr':'#6f5a8c','--syn-tag':'#8a5b3a','--syn-head':'#3c3c38','--syn-op':'#8a8a82'
+    }
+  },
+  comfort: {
+    name:'Comfort Dark',
+    vars:{
+      '--bg':'#1a1817','--panel':'#141312','--panel-2':'#242120','--editor-bg':'#1e1b19',
+      '--text':'#e8dfd2','--text-dim':'#8d8478','--border':'#302b26',
+      '--accent':'#d9a35f','--accent-soft':'#33291e','--sel':'rgba(217,163,95,.20)',
+      '--syn-str':'#a9c07f','--syn-kw':'#e79267','--syn-num':'#dcb26c','--syn-com':'#6e645a',
+      '--syn-fn':'#85b3c9','--syn-attr':'#c39bd6','--syn-tag':'#e79267','--syn-head':'#d9a35f','--syn-op':'#a99c8b'
+    }
+  }
+};
+
+const SHIPPED_CUSTOM = {
+  minecraft: {
+    name:'Minecraft Book & Quill',
+    fontEditor:'"Courier New", ui-monospace, monospace',
+    vars:{
+      '--bg':'#d3c19e','--panel':'#c9b691','--panel-2':'#bfab85','--editor-bg':'#e2d3b0',
+      '--text':'#3d2b17','--text-dim':'#7d6647','--border':'#b09a72',
+      '--accent':'#5f8a2f','--accent-soft':'#c8b892','--sel':'rgba(95,138,47,.24)',
+      '--syn-str':'#4a6b24','--syn-kw':'#8a3a18','--syn-num':'#8a5a18','--syn-com':'#8a7658',
+      '--syn-fn':'#2f5a6b','--syn-attr':'#6b3a6b','--syn-tag':'#8a3a18','--syn-head':'#5a3a10','--syn-op':'#6b5a3a'
+    }
+  }
+};
+
+const DEFAULT_SETTINGS = {
+  theme:'cream',
+  customThemes:{},
+  fontUI:'ui-sans',
+  fontEditor:'editor-mono',
+  fontSize:15,
+  lineHeight:1.65,
+  editorWidth:92,
+  sidebarWidth:264,
+  wrap:true,
+  lineNumbers:false,
+  spellcheck:false,
+  showStatus:true,
+  confirmDelete:true,
+  reduceMotion:false,
+  autoSaveMs:400,
+  sideMode:'theme', sideColor:'#f0e9d9', sideWall:'', sideBlur:0, sideVeil:45,
+  edMode:'theme', edColor:'#faf6ec', edWall:'', edBlur:0, edVeil:55,
+  customCursor:true
+};
+
+const EXT_LANG = {
+  md:'md', markdown:'md', mdx:'md',
+  txt:'txt', text:'txt', log:'txt',
+  js:'js', mjs:'js', cjs:'js', ts:'js', jsx:'js', tsx:'js',
+  py:'py', python:'py',
+  html:'html', htm:'html', xml:'html', svg:'html', vue:'html',
+  css:'css', scss:'css', less:'css',
+  json:'json', jsonc:'json'
+};
+const LANG_LABELS = {
+  auto:'Auto', md:'Markdown', txt:'Plain text', js:'JavaScript',
+  py:'Python', html:'HTML', css:'CSS', json:'JSON'
+};
+
+const WELCOME = `# Welcome to Cream Notes
+
+A quiet place to think. Everything lives in your browser — no account, no cloud, no network.
+
+## The basics
+- **Ctrl + N** — new note
+- **Ctrl + F** — search
+- **Ctrl + S** — force save (it saves on its own anyway)
+- **Ctrl + B** — collapse or expand the sidebar
+- **Ctrl + /** — open the AI chat
+- **Ctrl + K** — command palette
+- Right-click almost anywhere for a context menu
+- The file extension sets the syntax: \`notes.md\`, \`app.js\`, \`style.css\`, \`data.json\`
+
+## Themes
+Open **Settings → Theme**. Cream and Comfort Dark ship built in, plus a custom
+**Minecraft Book & Quill** theme to show what's possible.
+
+Import your own:
+
+    { "name": "My Theme", "vars": { "--bg": "#fff", "--text": "#222" } }
+
+Export the active theme from Settings to use it as a starting point.
+
+## Files
+Right-click a note in the sidebar to rename, duplicate, copy, cut, export or delete it.
+
+---
+
+*Write something.*
+`;
+
+/* ══════════════════════════════════════════════════════════════
+   2. SMALL UTILITIES
+   ══════════════════════════════════════════════════════════════ */
+const $  = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+function escapeHtml(s){
+  return s.replace(/[&<>]/g, c => c === '&' ? '&amp;' : c === '<' ? '&lt;' : '&gt;');
+}
+function extOf(name){
+  const i = name.lastIndexOf('.');
+  return i > 0 ? name.slice(i + 1).toLowerCase() : '';
+}
+function download(filename, text){
+  const blob = new Blob([text], {type:'text/plain;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+function toast(msg, type, act){
+  type = type || (/could not|not a valid|full|blocked|cannot|nothing/i.test(msg) ? 'warn' : 'ok');
+  const box = $('#toasts'), el = document.createElement('div');
+  el.className = 'nt ' + type;
+  el.innerHTML = '<i></i><span></span><button aria-label="Dismiss">✕</button>';
+  el.children[1].textContent = msg;
+  if(act){ const b = document.createElement('button'); b.className = 'nt-act'; b.textContent = act.label; b.onclick = () => { act.fn(); kill(); }; el.insertBefore(b, el.lastChild); el.style.setProperty('--nt-t', '6s'); }
+  const kill = () => { if(el._k) return; el._k = 1; el.classList.add('out'); setTimeout(() => el.remove(), 260); };
+  el.lastChild.onclick = kill;
+  box.appendChild(el);
+  while(box.children.length > 4) box.firstChild.remove();
+  setTimeout(kill, act ? 6000 : 3400);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   3. STATE
+   ══════════════════════════════════════════════════════════════ */
+let state;
+let saveTimer = null;
+let activeId = null;
+
+function freshState(){
+  const now = Date.now();
+  const s = {
+    version: 1,
+    settings: Object.assign({}, DEFAULT_SETTINGS, {customThemes: JSON.parse(JSON.stringify(SHIPPED_CUSTOM))}),
+    files: [{
+      id: uid(), name:'Welcome.md', lang:'auto', content: WELCOME,
+      createdAt: now, updatedAt: now
+    }],
+    activeId: null
+  };
+  s.activeId = s.files[0].id;
+  return s;
+}
+
+function load(){
+  try{
+    const raw = localStorage.getItem(STORE_KEY);
+    if(!raw) return freshState();
+    const s = JSON.parse(raw);
+    s.settings = Object.assign({}, DEFAULT_SETTINGS, s.settings || {});
+    if(!s.settings.customThemes || typeof s.settings.customThemes !== 'object'){
+      s.settings.customThemes = JSON.parse(JSON.stringify(SHIPPED_CUSTOM));
+    }
+    s.files = Array.isArray(s.files) ? s.files.filter(f => f && typeof f.id === 'string') : [];
+    if(!s.files.length){
+      const now = Date.now();
+      s.files = [{id: uid(), name:'Welcome.md', lang:'auto', content: WELCOME, createdAt: now, updatedAt: now}];
+    }
+    s.activeId = s.files.some(f => f.id === s.activeId) ? s.activeId : s.files[0].id;
+    return s;
+  }catch(e){
+    console.warn('Could not read storage, starting fresh.', e);
+    return freshState();
+  }
+}
+
+function scheduleSave(){
+  setSaveState('Saving…');
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveNow, Math.max(0, state.settings.autoSaveMs));
+}
+function saveNow(){
+  clearTimeout(saveTimer);
+  try{
+    localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    setSaveState('Saved');
+  }catch(e){
+    setSaveState('Storage full');
+    toast('Could not save — local storage may be full.');
+  }
+}
+let saveStateTimer;
+function setSaveState(txt){
+  const el = $('#save-state');
+  el.textContent = txt;
+  clearTimeout(saveStateTimer);
+  if(txt === 'Saved'){
+    saveStateTimer = setTimeout(() => { el.style.opacity = '.45'; }, 1200);
+  } else {
+    el.style.opacity = '1';
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   4. SYNTAX HIGHLIGHTING
+   ══════════════════════════════════════════════════════════════ */
+const LANG_DEFS = {
+  js: [
+    ['com', /\/\/[^\n]*|\/\*[\s\S]*?\*\//],
+    ['str', /`(?:[^`\\]|\\[\s\S])*`|"(?:[^"\\\n]|\\[\s\S])*"|'(?:[^'\\\n]|\\[\s\S])*'/],
+    ['kw',  /\b(?:const|let|var|function|return|if|else|for|while|do|switch|case|default|break|continue|class|extends|new|import|export|from|as|of|in|async|await|try|catch|finally|throw|typeof|instanceof|this|super|null|undefined|true|false|void|delete|yield|static)\b/],
+    ['num', /\b0[xX][0-9a-fA-F]+\b|\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b/],
+    ['fn',  /\b[A-Za-z_$][\w$]*(?=\s*\()/]
+  ],
+  py: [
+    ['com', /#[^\n]*/],
+    ['str', /"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:[^"\\\n]|\\[\s\S])*"|'(?:[^'\\\n]|\\[\s\S])*'/],
+    ['kw',  /\b(?:def|class|return|if|elif|else|for|while|import|from|as|with|try|except|finally|raise|pass|break|continue|lambda|None|True|False|and|or|not|in|is|global|nonlocal|yield|assert|del|async|await|self)\b/],
+    ['num', /\b\d+(?:\.\d+)?\b/],
+    ['fn',  /\b[A-Za-z_]\w*(?=\s*\()/]
+  ],
+  html: [
+    ['com', /<!--[\s\S]*?-->/],
+    ['tag', /<\/?[A-Za-z][\w:-]*/],
+    ['str', /"[^"]*"|'[^']*'/],
+    ['attr', /\b[A-Za-z_:@][\w:.-]*(?=\s*=)/]
+  ],
+  css: [
+    ['com', /\/\*[\s\S]*?\*\//],
+    ['str', /"(?:[^"\\\n]|\\[\s\S])*"|'(?:[^'\\\n]|\\[\s\S])*'/],
+    ['kw',  /@[\w-]+/],
+    ['attr', /[-A-Za-z]+(?=\s*:)/],
+    ['num', /#[0-9a-fA-F]{3,8}\b|\b\d+(?:\.\d+)?(?:px|em|rem|%|vh|vw|vmin|s|ms|deg|fr|ch)?\b/]
+  ],
+  json: [
+    ['com', /\/\/[^\n]*/],
+    ['attr', /"(?:[^"\\]|\\.)*"(?=\s*:)/],
+    ['str', /"(?:[^"\\]|\\.)*"/],
+    ['kw',  /\b(?:true|false|null)\b/],
+    ['num', /-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b/]
+  ],
+  md: [
+    ['code', /```[\s\S]*?```/],
+    ['str', /`[^`\n]+`/],
+    ['head', /^#{1,6} [^\n]*/],
+    ['fn',  /!?\[[^\]\n]*\]\([^)\n]*\)/],
+    ['attr', /\*\*[^*\n]+\*\*|__[^_\n]+__/],
+    ['tag', /\*[^*\n]+\*|(?<![\w])_[^_\n]+_(?![\w])/],
+    ['com', /^>[^\n]*/],
+    ['op',  /^[ \t]*(?:[-*+]|\d+\.) |^[ \t]*(?:---|\*\*\*|___)[ \t]*$/]
+  ]
+};
+
+const COMPILED = {};
+Object.keys(LANG_DEFS).forEach(key => {
+  const parts = LANG_DEFS[key];
+  COMPILED[key] = {
+    re: new RegExp(parts.map(p => '(' + p[1].source + ')').join('|'), 'gm'),
+    classes: parts.map(p => p[0])
+  };
+});
+
+function resolveLang(file){
+  if(!file) return 'txt';
+  if(file.lang && file.lang !== 'auto') return file.lang;
+  return EXT_LANG[extOf(file.name)] || 'txt';
+}
+
+function paint(src, lang){
+  if(!src) return '';
+  const def = COMPILED[lang];
+  if(!def || src.length > 160000) return escapeHtml(src);
+
+  const re = new RegExp(def.re.source, def.re.flags);
+  let out = '', last = 0, m;
+  while((m = re.exec(src)) !== null){
+    if(m[0] === ''){ re.lastIndex++; continue; }
+    out += escapeHtml(src.slice(last, m.index));
+    const gi = m.slice(1).findIndex(x => x !== undefined);
+    const cls = def.classes[gi < 0 ? 0 : gi];
+    out += '<span class="t-' + cls + '">' + escapeHtml(m[0]) + '</span>';
+    last = m.index + m[0].length;
+  }
+  out += escapeHtml(src.slice(last));
+  return out;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   5. DOM REFS
+   ══════════════════════════════════════════════════════════════ */
+const editor    = $('#editor');
+const hlCode    = $('#hl-code');
+const highlight = $('#highlight');
+const gutter    = $('#gutter');
+const titleEl   = $('#title');
+const langEl    = $('#lang');
+const filelist  = $('#filelist');
+const searchEl  = $('#search');
+const settingsEl= $('#settings');
+const ctxMenu   = $('#ctxmenu');
+
+/* ══════════════════════════════════════════════════════════════
+   6. THEME + SETTINGS APPLICATION
+   ══════════════════════════════════════════════════════════════ */
+function getTheme(id){
+  return BUILTIN_THEMES[id] || state.settings.customThemes[id] || BUILTIN_THEMES.cream;
+}
+function isBuiltin(id){ return !!BUILTIN_THEMES[id]; }
+
+function applySettings(){
+  const s = state.settings;
+  const theme = getTheme(s.theme);
+  const root = document.documentElement;
+
+  Object.keys(theme.vars).forEach(k => root.style.setProperty(k, theme.vars[k]));
+
+  root.style.setProperty('--font-ui', FONTS[s.fontUI] || FONTS['ui-sans']);
+  root.style.setProperty('--font-editor', theme.fontEditor || FONTS[s.fontEditor] || FONTS['editor-mono']);
+  root.style.setProperty('--editor-size', s.fontSize + 'px');
+  root.style.setProperty('--editor-lh', String(s.lineHeight));
+  root.style.setProperty('--editor-max', s.editorWidth + 'ch');
+  root.style.setProperty('--sidebar-w', s.sidebarWidth + 'px');
+
+  const showLines = s.lineNumbers && !s.wrap;
+  document.body.classList.toggle('no-wrap', !s.wrap);
+  document.body.classList.toggle('show-lines', showLines);
+  document.body.classList.toggle('hide-status', !s.showStatus);
+  document.body.classList.toggle('reduce-motion', !!s.reduceMotion);
+  document.documentElement.dataset.theme = s.theme;
+
+  if(editor.spellcheck !== !!s.spellcheck) editor.spellcheck = !!s.spellcheck;
+  applyBG();
+  applyCursor();
+}
+
+function rebuildThemeSelect(){
+  const sel = $('#set-theme');
+  sel.innerHTML = '';
+  const g1 = document.createElement('optgroup');
+  g1.label = 'Built in';
+  Object.keys(BUILTIN_THEMES).forEach(id => {
+    const o = document.createElement('option');
+    o.value = id; o.textContent = BUILTIN_THEMES[id].name;
+    g1.appendChild(o);
+  });
+  sel.appendChild(g1);
+
+  const customIds = Object.keys(state.settings.customThemes);
+  if(customIds.length){
+    const g2 = document.createElement('optgroup');
+    g2.label = 'Custom';
+    customIds.forEach(id => {
+      const o = document.createElement('option');
+      o.value = id; o.textContent = state.settings.customThemes[id].name || id;
+      g2.appendChild(o);
+    });
+    sel.appendChild(g2);
+  }
+  sel.value = state.settings.theme;
+  if(sel.value !== state.settings.theme) sel.value = 'cream';
+}
+
+function updateOuts(){
+  $$('[data-out]').forEach(el => {
+    const v = state.settings[el.dataset.out];
+    el.textContent = typeof v === 'number'
+      ? (Number.isInteger(v) ? String(v) : v.toFixed(2))
+      : String(v);
+  });
+}
+
+/* ══════════════════════════════════════════════════════════════
+   7. EDITOR RENDERING
+   ══════════════════════════════════════════════════════════════ */
+let paintQueued = false;
+
+function schedulePaint(){
+  if(paintQueued) return;
+  paintQueued = true;
+  requestAnimationFrame(() => { paintQueued = false; paintNow(); });
+}
+
+function paintNow(){
+  const f = activeFile();
+  const lang = resolveLang(f);
+  hlCode.innerHTML = paint(editor.value, lang) + '\n';
+
+  if(document.body.classList.contains('show-lines')){
+    const n = editor.value.split('\n').length;
+    let s = '';
+    for(let i = 1; i <= n; i++) s += i + '\n';
+    gutter.textContent = s;
+  }
+  syncScroll();
+}
+
+function syncScroll(){
+  highlight.scrollTop = editor.scrollTop;
+  highlight.scrollLeft = editor.scrollLeft;
+  if(document.body.classList.contains('show-lines')) gutter.scrollTop = editor.scrollTop;
+}
+
+function updateStatus(){
+  const v = editor.value;
+  const words = v.trim() ? v.trim().split(/\s+/).length : 0;
+  $('#stat-words').textContent = words + (words === 1 ? ' word' : ' words');
+  $('#stat-chars').textContent = v.length + ' chars';
+  $('#stat-lines').textContent = v.split('\n').length + ' lines';
+  const f = activeFile();
+  $('#stat-lang').textContent = LANG_LABELS[resolveLang(f)] || 'text';
+}
+
+function activeFile(){
+  return state.files.find(f => f.id === state.activeId) || null;
+}
+
+function openFile(id){
+  state.activeId = id;
+  const f = activeFile();
+  if(!f) return;
+
+  titleEl.value = f.name;
+  editor.value = f.content;
+  langEl.value = f.lang || 'auto';
+
+  renderFileList();
+  paintNow();
+  updateStatus();
+  scheduleSave();
+  swapAnim();
+  editor.focus();
+  editor.setSelectionRange(0, 0);
+  editor.scrollTop = 0;
+  highlight.scrollTop = 0;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   8. FILE LIST
+   ══════════════════════════════════════════════════════════════ */
+const seen = new Set();
+const FD = () => state.folders || (state.folders = []);
+function renderFileList(){
+  const q = searchEl.value.trim().toLowerCase(), F = FD();
+  filelist.innerHTML = '';
+  let n = 0;
+  const hit = f => !q || f.name.toLowerCase().includes(q) || f.content.toLowerCase().includes(q);
+  const fof = f => F.some(x => x.id === f.folder) ? f.folder : null;
+  const item = (f, parent) => {
+    const el = document.createElement('div');
+    el.className = 'file-item' + (f.id === state.activeId ? ' active' : '') + (f._cut ? ' cut' : '') + (fof(f) ? ' nested' : '');
+    el.dataset.id = f.id; el.draggable = true;
+    if(!seen.has(f.id)){ seen.add(f.id); el.classList.add('enter'); el.style.animationDelay = Math.min(n++, 12) * 30 + 'ms'; }
+    const ext = (extOf(f.name) || 'txt').slice(0, 4);
+    el.innerHTML = '<span class="fi-ext">' + escapeHtml(ext) + '</span><span class="fi-name">' + escapeHtml(f.name) + '</span>';
+    el.addEventListener('click', () => openFile(f.id));
+    el.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', f.id); e.dataTransfer.effectAllowed = 'move'; el.classList.add('dragging'); });
+    el.addEventListener('dragend', () => el.classList.remove('dragging'));
+    parent.appendChild(el);
+  };
+  const zone = (el, fid) => {
+    el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('drop'); });
+    el.addEventListener('dragleave', () => el.classList.remove('drop'));
+    el.addEventListener('drop', e => {
+      e.preventDefault(); el.classList.remove('drop');
+      const f = state.files.find(x => x.id === e.dataTransfer.getData('text/plain'));
+      if(f) moveFile(f, fid);
+    });
+  };
+  F.forEach(fo => {
+    const list = state.files.filter(f => fof(f) === fo.id && hit(f));
+    if(q && !list.length) return;
+    const open = q ? true : fo.open !== false;
+    const h = document.createElement('div'); h.className = 'folder' + (open ? ' open' : ''); h.dataset.fid = fo.id;
+    h.innerHTML = '<span class="chev">▸</span><span class="fo-name"></span><small></small><button class="fo-more" title="Folder options">⋯</button>';
+    h.children[1].textContent = fo.name;
+    h.children[2].textContent = state.files.filter(f => fof(f) === fo.id).length;
+    const box = document.createElement('div'); box.className = 'fo-body' + (open ? ' open' : '');
+    const inner = document.createElement('div'); inner.className = 'fo-in'; box.appendChild(inner);
+    h.addEventListener('click', e => {
+      if(e.target.closest('.fo-more')){ e.stopPropagation(); const r = e.target.getBoundingClientRect(); folderMenu(r.left, r.bottom + 4, fo.id); return; }
+      fo.open = !(fo.open !== false); h.classList.toggle('open', fo.open); box.classList.toggle('open', fo.open); scheduleSave();
+    });
+    zone(h, fo.id); zone(box, fo.id);
+    filelist.appendChild(h); filelist.appendChild(box);
+    list.forEach(f => item(f, inner));
+    if(!list.length) inner.innerHTML = '<div class="fo-empty">Empty — drag notes here</div>';
+  });
+  const loose = state.files.filter(f => !fof(f) && hit(f));
+  if(F.length && loose.length){
+    const h = document.createElement('div'); h.className = 'folder loose';
+    h.innerHTML = '<span class="fo-name">Notes</span>'; zone(h, null); filelist.appendChild(h);
+  }
+  loose.forEach(f => item(f, filelist));
+
+  if(!filelist.children.length){
+    const empty = document.createElement('div');
+    empty.style.cssText = 'padding:22px 12px;font-size:12px;color:var(--text-dim);text-align:center;line-height:1.6';
+    empty.textContent = q ? 'No notes match.' : 'No notes yet. Press + to begin.';
+    filelist.appendChild(empty);
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   9. FILE OPERATIONS
+   ══════════════════════════════════════════════════════════════ */
+function uniqueName(base){
+  let name = base, i = 2;
+  const dot = base.lastIndexOf('.');
+  const stem = dot > 0 ? base.slice(0, dot) : base;
+  const ext  = dot > 0 ? base.slice(dot) : '';
+  const taken = new Set(state.files.map(f => f.name));
+  while(taken.has(name)) name = stem + ' ' + (i++) + ext;
+  return name;
+}
+
+function newFile(name, content){
+  const now = Date.now();
+  const f = {
+    id: uid(),
+    name: uniqueName(name || 'Untitled.md'),
+    lang: 'auto',
+    content: content || '',
+    createdAt: now, updatedAt: now
+  };
+  state.files.unshift(f);
+  openFile(f.id);
+  titleEl.select();
+  return f;
+}
+
+function duplicateFile(id){
+  const f = state.files.find(x => x.id === id);
+  if(!f) return;
+  const now = Date.now();
+  const copy = {
+    id: uid(),
+    name: uniqueName(f.name.replace(/(\.[^.]+)?$/, m => m)),
+    lang: f.lang || 'auto',
+    content: f.content,
+    createdAt: now, updatedAt: now
+  };
+  const dot = f.name.lastIndexOf('.');
+  copy.name = uniqueName(dot > 0 ? f.name.slice(0, dot) + ' copy' + f.name.slice(dot) : f.name + ' copy');
+  state.files.splice(state.files.indexOf(f), 0, copy);
+  renderFileList();
+  scheduleSave();
+  toast('Duplicated');
+}
+
+async function deleteFile(id){
+  const f = state.files.find(x => x.id === id);
+  if(!f) return;
+  if(state.settings.confirmDelete && !await confirmModal('Delete “' + f.name + '”?\n\nIt moves to Trash, where you can restore it for 30 days.')) return;
+
+  state.files = state.files.filter(x => x.id !== id);
+  if(!state.files.length){
+    const now = Date.now();
+    state.files.push({id: uid(), name:'Untitled.md', lang:'auto', content:'', createdAt: now, updatedAt: now});
+  }
+  if(state.activeId === id) state.activeId = state.files[0].id;
+
+  const cur = activeFile();
+  if(cur){
+    titleEl.value = cur.name;
+    editor.value = cur.content;
+    langEl.value = cur.lang || 'auto';
+    paintNow();
+    updateStatus();
+  }
+  renderFileList();
+  scheduleSave();
+  (state.trash = state.trash || []).unshift({file:f, at:Date.now()});
+  toast('Moved to Trash', 'ok', {label:'Undo', fn:() => restoreFile(f.id)});
+}
+
+function renameFile(id){
+  const f = state.files.find(x => x.id === id);
+  if(!f) return;
+  if(f.id !== state.activeId) openFile(f.id);
+  titleEl.focus();
+  titleEl.select();
+}
+
+function exportFile(id){
+  const f = state.files.find(x => x.id === id);
+  if(!f) return;
+  download(f.name || 'note.txt', f.content);
+  toast('Exported ' + f.name);
+}
+
+/* in-app file clipboard */
+let fileClip = null;
+
+function copyFile(id, cut){
+  const f = state.files.find(x => x.id === id);
+  if(!f) return;
+  fileClip = {mode: cut ? 'cut' : 'copy', file: JSON.parse(JSON.stringify(f))};
+  state.files.forEach(x => delete x._cut);
+  if(cut) f._cut = true;
+  renderFileList();
+  toast(cut ? 'Cut — right-click a note to paste' : 'Copied — right-click to paste');
+}
+
+function pasteFile(){
+  if(!fileClip){ toast('Nothing to paste'); return; }
+  if(fileClip.mode === 'cut'){
+    const existing = state.files.find(f => f.id === fileClip.file.id);
+    if(existing){
+      state.files.forEach(x => delete x._cut);
+      const now = Date.now();
+      const moved = Object.assign({}, existing, {id: uid(), name: uniqueName(existing.name), createdAt: now, updatedAt: now});
+      state.files.unshift(moved);
+      renderFileList(); scheduleSave();
+      toast('Pasted');
+      return;
+    }
+  }
+  const now = Date.now();
+  const src = fileClip.file;
+  const f = {id: uid(), name: uniqueName(src.name), lang: src.lang || 'auto',
+             content: src.content, createdAt: now, updatedAt: now};
+  state.files.unshift(f);
+  renderFileList();
+  scheduleSave();
+  toast('Pasted');
+}
+
+/* ══════════════════════════════════════════════════════════════
+   10. CONTEXT MENU
+   ══════════════════════════════════════════════════════════════ */
+function hideMenu(){ ctxMenu.hidden = true; ctxMenu.innerHTML = ''; }
+
+function showMenu(x, y, items){
+  ctxMenu.innerHTML = '';
+  items.forEach(it => {
+    if(it === '-'){ const d = document.createElement('div'); d.className = 'ctx-sep'; ctxMenu.appendChild(d); return; }
+    const b = document.createElement('button');
+    b.className = 'ctx-item' + (it.danger ? ' danger' : '');
+    b.innerHTML = '<span>' + escapeHtml(it.label) + '</span>' +
+                  (it.hint ? '<kbd>' + escapeHtml(it.hint) + '</kbd>' : '');
+    if(it.disabled) b.disabled = true;
+    b.addEventListener('click', () => { hideMenu(); if(it.action) it.action(); });
+    ctxMenu.appendChild(b);
+  });
+
+  ctxMenu.hidden = false;
+  ctxMenu.style.left = '0px';
+  ctxMenu.style.top = '0px';
+  const r = ctxMenu.getBoundingClientRect();
+  ctxMenu.style.left = Math.max(6, Math.min(x, innerWidth - r.width - 8)) + 'px';
+  ctxMenu.style.top  = Math.max(6, Math.min(y, innerHeight - r.height - 8)) + 'px';
+}
+
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+const MOD = isMac ? '⌘' : 'Ctrl';
+
+function fileMenu(x, y, id){
+  const f = state.files.find(v => v.id === id);
+  if(!f) return;
+  showMenu(x, y, [
+    {label:'Open', action:() => openFile(id)},
+    {label:'Rename', action:() => renameFile(id)},
+    {label:'Duplicate', hint:MOD + '+D', action:() => duplicateFile(id)},
+    {label:'Move to folder…', action:() => moveDialog(id)},
+    '-',
+    {label:'Copy', hint:MOD + '+C', action:() => copyFile(id, false)},
+    {label:'Cut', hint:MOD + '+X', action:() => copyFile(id, true)},
+    {label:'Paste', hint:MOD + '+V', disabled: !fileClip, action: pasteFile},
+    '-',
+    {label:'Export file', action:() => exportFile(id)},
+    {label:'Delete', danger:true, action:() => deleteFile(id)}
+  ]);
+}
+
+function editorMenu(x, y){
+  const hasSel = editor.selectionStart !== editor.selectionEnd;
+  showMenu(x, y, [
+    {label:'Cut', hint:MOD + '+X', disabled: !hasSel, action:() => doCut()},
+    {label:'Copy', hint:MOD + '+C', disabled: !hasSel, action:() => doCopy()},
+    {label:'Paste', hint:MOD + '+V', action:() => doPaste()},
+    {label:'Select all', hint:MOD + '+A', action:() => { editor.focus(); editor.select(); }},
+    '-',
+    {label:'AI: Rewrite', disabled: !hasSel, action:() => aiAct('rewrite')},
+    {label:'AI: Fix grammar', disabled: !hasSel, action:() => aiAct('grammar')},
+    {label:'AI: Summarize', disabled: !hasSel, action:() => aiAct('summarize')},
+    {label:'AI: Continue writing', action:() => aiAct('continue')},
+    '-',
+    {label:'Insert date', action:() => insertText(new Date().toLocaleDateString())},
+    {label:'Insert time', action:() => insertText(new Date().toLocaleTimeString())},
+    '-',
+    {label:'Word count', disabled:true, action:null},
+    {label:'Export this file', action:() => exportFile(state.activeId)}
+  ]);
+}
+
+function sidebarMenu(x, y){
+  showMenu(x, y, [
+    {label:'New note', hint:MOD + '+N', action:() => newFile('Untitled.md', '')},
+    {label:'New folder', action:newFolder},
+    {label:'Import files…', action:() => $('#file-picker').click()},
+    {label:'Paste note', hint:MOD + '+V', disabled: !fileClip, action: pasteFile},
+    '-',
+    {label:'Export all data', action: exportAll},
+    {label:'Import data', action:() => $('#data-picker').click()},
+    '-',
+    {label:'Settings', action: openSettings}
+  ]);
+}
+
+function appMenu(x, y){
+  showMenu(x, y, [
+    {label:'New note', hint:MOD + '+N', action:() => newFile('Untitled.md', '')},
+    {label:'Search notes', hint:MOD + '+F', action:() => searchEl.focus()},
+    '-',
+    {label:'Settings', action: openSettings},
+    {label:'Export all data', action: exportAll}
+  ]);
+}
+
+document.addEventListener('contextmenu', e => {
+  const t = e.target;
+
+  if(t.closest('#ctxmenu') || t.closest('#settings')) return;
+
+  const foEl = t.closest('.folder[data-fid]');
+  if(foEl){ e.preventDefault(); folderMenu(e.clientX, e.clientY, foEl.dataset.fid); return; }
+
+  const fileEl = t.closest('.file-item');
+  if(fileEl){ e.preventDefault(); fileMenu(e.clientX, e.clientY, fileEl.dataset.id); return; }
+
+  if(t === editor){ e.preventDefault(); editorMenu(e.clientX, e.clientY); return; }
+
+  if(t.closest('#filelist')){ e.preventDefault(); sidebarMenu(e.clientX, e.clientY); return; }
+
+  if(t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA') return;
+
+  e.preventDefault();
+  appMenu(e.clientX, e.clientY);
+});
+
+document.addEventListener('click', e => {
+  if(!ctxMenu.hidden && !e.target.closest('#ctxmenu')) hideMenu();
+});
+document.addEventListener('scroll', () => { if(!ctxMenu.hidden) hideMenu(); }, true);
+window.addEventListener('resize', () => { if(!ctxMenu.hidden) hideMenu(); });
+
+/* ══════════════════════════════════════════════════════════════
+   11. TEXT CLIPBOARD HELPERS
+   ══════════════════════════════════════════════════════════════ */
+function insertText(text){
+  editor.focus();
+  if(!document.execCommand('insertText', false, text)){
+    const s = editor.selectionStart, e2 = editor.selectionEnd;
+    editor.value = editor.value.slice(0, s) + text + editor.value.slice(e2);
+    editor.selectionStart = editor.selectionEnd = s + text.length;
+    onEditorInput();
+  }
+}
+
+async function doCopy(){
+  const sel = editor.value.slice(editor.selectionStart, editor.selectionEnd);
+  if(!sel) return;
+  try{ await navigator.clipboard.writeText(sel); }
+  catch(_){ try{ document.execCommand('copy'); }catch(__){} }
+  toast('Copied');
+}
+
+async function doCut(){
+  const sel = editor.value.slice(editor.selectionStart, editor.selectionEnd);
+  if(!sel) return;
+  try{ await navigator.clipboard.writeText(sel); }
+  catch(_){ try{ document.execCommand('copy'); }catch(__){} }
+  insertText('');
+}
+
+async function doPaste(){
+  try{
+    const txt = await navigator.clipboard.readText();
+    insertText(txt);
+  }catch(_){
+    toast('Clipboard blocked — press ' + MOD + '+V');
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   12. EDITOR EVENTS
+   ══════════════════════════════════════════════════════════════ */
+function onEditorInput(){
+  const f = activeFile();
+  if(!f) return;
+  f.content = editor.value;
+  f.updatedAt = Date.now();
+  schedulePaint();
+  updateStatus();
+  scheduleSave();
+}
+
+editor.addEventListener('input', onEditorInput);
+editor.addEventListener('scroll', syncScroll);
+
+editor.addEventListener('keydown', e => {
+  if(e.key === 'Tab'){
+    e.preventDefault();
+    insertText('  ');
+  }
+});
+
+titleEl.addEventListener('input', () => {
+  const f = activeFile();
+  if(!f) return;
+  f.name = titleEl.value || 'Untitled';
+  f.updatedAt = Date.now();
+  renderFileList();
+  scheduleSave();
+});
+titleEl.addEventListener('blur', () => {
+  const f = activeFile();
+  if(!f) return;
+  if(!f.name.trim()){ f.name = 'Untitled.md'; titleEl.value = f.name; renderFileList(); scheduleSave(); }
+});
+
+langEl.addEventListener('change', () => {
+  const f = activeFile();
+  if(!f) return;
+  f.lang = langEl.value;
+  paintNow();
+  updateStatus();
+  scheduleSave();
+});
+
+searchEl.addEventListener('input', renderFileList);
+
+/* ══════════════════════════════════════════════════════════════
+   13. SETTINGS PANEL
+   ══════════════════════════════════════════════════════════════ */
+function openSettings(){
+  settingsEl.hidden = false;
+  rebuildThemeSelect();
+  updateOuts();
+}
+function closeSettings(){ settingsEl.hidden = true; }
+
+$('#btn-settings').addEventListener('click', openSettings);
+$('#settings-close').addEventListener('click', closeSettings);
+settingsEl.addEventListener('click', e => { if(e.target === settingsEl) closeSettings(); });
+
+function wireSettings(){
+  $$('[data-set]').forEach(el => {
+    const key = el.dataset.set;
+    const val = state.settings[key];
+
+    if(el.type === 'checkbox') el.checked = !!val;
+    else el.value = val;
+
+    const handler = () => {
+      let v;
+      if(el.type === 'checkbox') v = el.checked;
+      else if(el.type === 'range') v = parseFloat(el.value);
+      else v = el.value;
+
+      state.settings[key] = v;
+      applySettings();
+      updateOuts();
+      if(key === 'wrap' || key === 'lineNumbers'){
+        paintNow();
+        const ln = document.querySelector('[data-set="lineNumbers"]');
+        if(ln) ln.disabled = state.settings.wrap;
+      }
+      scheduleSave();
+    };
+    el.addEventListener('input', handler);
+    el.addEventListener('change', handler);
+  });
+
+  const ln = document.querySelector('[data-set="lineNumbers"]');
+  if(ln) ln.disabled = state.settings.wrap;
+
+  // font selects
+  const fe = $('#set-font-editor'), fu = $('#set-font-ui');
+  fe.innerHTML = ''; fu.innerHTML = '';
+  Object.keys(FONTS).forEach(k => {
+    const o1 = document.createElement('option'); o1.value = k; o1.textContent = FONT_LABELS[k];
+    const o2 = document.createElement('option'); o2.value = k; o2.textContent = FONT_LABELS[k];
+    fe.appendChild(o1); fu.appendChild(o2);
+  });
+  fe.value = state.settings.fontEditor;
+  fu.value = state.settings.fontUI;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   14. IMPORT / EXPORT
+   ══════════════════════════════════════════════════════════════ */
+function exportAll(){
+  download('cream-notes-backup.json', JSON.stringify(state, null, 2));
+  toast('Exported all data');
+}
+
+$('#btn-export-all').addEventListener('click', exportAll);
+
+$('#data-export').addEventListener('click', exportAll);
+$('#data-import').addEventListener('click', () => $('#data-picker').click());
+
+$('#data-picker').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = async () => {
+    try{
+      const data = JSON.parse(reader.result);
+      if(!data.files || !Array.isArray(data.files)) throw new Error('bad');
+      if(!await confirmModal('Replace all notes and settings with this backup?')) return;
+      state = data;
+      state.settings = Object.assign({}, DEFAULT_SETTINGS, state.settings || {});
+      if(!state.files.length) state.files = freshState().files;
+      state.activeId = state.files.some(f => f.id === state.activeId) ? state.activeId : state.files[0].id;
+      applySettings();
+      rebuildThemeSelect();
+      wireSettingsValues();
+      renderFileList();
+      openFile(state.activeId);
+      saveNow();
+      toast('Data imported');
+    }catch(err){ toast('That file is not a valid backup'); }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+});
+
+$('#data-reset').addEventListener('click', async () => {
+  if(!await confirmModal('Erase every note and setting, and start over?')) return;
+  localStorage.removeItem(STORE_KEY);
+  imgs = {}; saveImgs();
+  state = freshState();
+  activeId = null;
+  applySettings();
+  rebuildThemeSelect();
+  wireSettingsValues();
+  renderFileList();
+  openFile(state.activeId);
+  saveNow();
+  toast('Everything reset');
+});
+
+function wireSettingsValues(){
+  $$('[data-set]').forEach(el => {
+    const key = el.dataset.set;
+    const val = state.settings[key];
+    if(el.type === 'checkbox') el.checked = !!val; else el.value = val;
+  });
+  const fe = $('#set-font-editor'), fu = $('#set-font-ui');
+  if(fe) fe.value = state.settings.fontEditor;
+  if(fu) fu.value = state.settings.fontUI;
+  updateOuts();
+}
+
+/* file import */
+$('#btn-import').addEventListener('click', () => $('#file-picker').click());
+
+$('#file-picker').addEventListener('change', e => {
+  const files = Array.from(e.target.files || []);
+  if(!files.length) return;
+  let pending = files.length;
+
+  files.forEach(file => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const now = Date.now();
+      state.files.unshift({
+        id: uid(),
+        name: uniqueName(file.name || 'Imported.txt'),
+        lang: 'auto',
+        content: String(reader.result || ''),
+        createdAt: now, updatedAt: now
+      });
+      if(--pending === 0){
+        renderFileList();
+        openFile(state.files[0].id);
+        scheduleSave();
+        toast(files.length === 1 ? 'Imported 1 file' : 'Imported ' + files.length + ' files');
+      }
+    };
+    reader.onerror = () => { if(--pending === 0){ renderFileList(); scheduleSave(); } };
+    reader.readAsText(file);
+  });
+  e.target.value = '';
+});
+
+/* theme import / export */
+$('#theme-import').addEventListener('click', () => $('#theme-picker').click());
+
+$('#theme-picker').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try{
+      const t = JSON.parse(reader.result);
+      if(!t || typeof t !== 'object' || !t.name || typeof t.vars !== 'object') throw new Error('bad');
+      const id = 'custom-' + uid();
+      const theme = {name: String(t.name), vars: {}};
+      Object.keys(t.vars).forEach(k => {
+        if(/^--[a-z0-9-]+$/i.test(k)) theme.vars[k] = String(t.vars[k]);
+      });
+      if(t.fontEditor) theme.fontEditor = String(t.fontEditor);
+
+      state.settings.customThemes[id] = theme;
+      state.settings.theme = id;
+      applySettings();
+      rebuildThemeSelect();
+      wireSettingsValues();
+      scheduleSave();
+      toast('Theme “' + theme.name + '” imported');
+    }catch(err){ toast('That file is not a valid theme'); }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+});
+
+$('#theme-export').addEventListener('click', () => {
+  const theme = getTheme(state.settings.theme);
+  const out = {name: theme.name, vars: theme.vars};
+  if(theme.fontEditor) out.fontEditor = theme.fontEditor;
+  download(theme.name.replace(/[^\w\-]+/g, '-').toLowerCase() + '.theme.json', JSON.stringify(out, null, 2));
+  toast('Theme exported');
+});
+
+$('#theme-delete').addEventListener('click', async () => {
+  const id = state.settings.theme;
+  if(isBuiltin(id)){ toast('Built-in themes cannot be deleted'); return; }
+  if(!await confirmModal('Delete the theme “' + (state.settings.customThemes[id] || {}).name + '”?')) return;
+  delete state.settings.customThemes[id];
+  state.settings.theme = 'cream';
+  applySettings();
+  rebuildThemeSelect();
+  wireSettingsValues();
+  scheduleSave();
+  toast('Theme deleted');
+});
+
+/* ══════════════════════════════════════════════════════════════
+   15. MISC UI WIRING
+   ══════════════════════════════════════════════════════════════ */
+$('#btn-new').addEventListener('click', () => newFile('Untitled.md', ''));
+$('#btn-more').addEventListener('click', e => {
+  e.stopPropagation();   // otherwise the document click handler closes the menu the instant it opens
+  if(!ctxMenu.hidden){ hideMenu(); return; }
+  const r = e.currentTarget.getBoundingClientRect(), id = state.activeId;
+  showMenu(r.right - 190, r.bottom + 6, [
+    {label:'Rename', action:() => renameFile(id)},
+    {label:'Duplicate', hint:MOD + '+D', action:() => duplicateFile(id)},
+    {label:'Move to folder…', action:() => moveDialog(id)},
+    {label:'Export note', hint:MOD + '+E', action:() => exportFile(id)},
+    {label:'Copy all text', action:() => navigator.clipboard.writeText(editor.value).then(() => toast('Note copied'), () => toast('Clipboard blocked', 'warn'))},
+    '-',
+    {label:'Word wrap: ' + (state.settings.wrap ? 'on' : 'off'), action:() => {
+      state.settings.wrap = !state.settings.wrap; applySettings(); wireSettingsValues();
+      const ln = document.querySelector('[data-set="lineNumbers"]'); if(ln) ln.disabled = state.settings.wrap;
+      paintNow(); scheduleSave();
+    }},
+    {label:'Command palette', hint:MOD + '+K', action:openPalette},
+    '-',
+    {label:'Move to Trash', danger:true, action:() => deleteFile(id)}
+  ]);
+});
+
+/* sidebar resizer */
+$('#resizer').addEventListener('mousedown', e => {
+  e.preventDefault();
+  const startX = e.clientX;
+  const startW = state.settings.sidebarWidth;
+
+  function move(ev){
+    const w = Math.max(200, Math.min(420, startW + ev.clientX - startX));
+    state.settings.sidebarWidth = w;
+    document.documentElement.style.setProperty('--sidebar-w', w + 'px');
+    updateOuts();
+  }
+  function up(){
+    document.removeEventListener('mousemove', move);
+    document.removeEventListener('mouseup', up);
+    scheduleSave();
+  }
+  document.addEventListener('mousemove', move);
+  document.addEventListener('mouseup', up);
+});
+
+/* keyboard shortcuts */
+document.addEventListener('keydown', e => {
+  const mod = e.ctrlKey || e.metaKey;
+
+  if(e.key === 'Escape'){
+    hideMenu();
+    if(!settingsEl.hidden) closeSettings();
+    return;
+  }
+
+  if(!mod) return;
+
+  if(e.key.toLowerCase() === 'n'){ e.preventDefault(); newFile('Untitled.md', ''); }
+  else if(e.key.toLowerCase() === 's'){ e.preventDefault(); saveNow(); toast('Saved'); }
+  else if(e.key.toLowerCase() === 'f'){ e.preventDefault(); searchEl.focus(); searchEl.select(); }
+  else if(e.key.toLowerCase() === 'd'){
+    if(document.activeElement === editor) return; // let the browser handle it
+    e.preventDefault();
+    if(state.activeId) duplicateFile(state.activeId);
+  }
+  else if(e.key.toLowerCase() === 'e'){ e.preventDefault(); exportFile(state.activeId); }
+});
+
+window.addEventListener('beforeunload', () => { try{ saveNow(); }catch(_){} });
+
+/* ══════════════════════════════════════════════════════════════
+   16. BOOT
+   ══════════════════════════════════════════════════════════════ */
+/* ══════════════════════════════════════════════════════════════
+   15b. SIDEBAR, MODALS, AI CHAT
+   ══════════════════════════════════════════════════════════════ */
+function swapAnim(){ const e = $('#editor-inner'); e.classList.remove('swap'); void e.offsetWidth; e.classList.add('swap'); }
+
+function setSide(c, quiet){
+  document.body.classList.toggle('side-collapsed', c);
+  state.settings.sideCollapsed = c;
+  if(!quiet) scheduleSave();
+}
+$('#btn-side').addEventListener('click', () => setSide(!state.settings.sideCollapsed));
+filelist.addEventListener('click', e => { if(innerWidth <= 720 && e.target.closest('.file-item')) setSide(true); });
+$('#resizer').addEventListener('mousedown', () => {
+  document.body.classList.add('resizing');
+  document.addEventListener('mouseup', () => document.body.classList.remove('resizing'), {once:true});
+});
+
+function openModal(o){
+  return new Promise(res => {
+    const back = document.createElement('div'); back.className = 'modal-back';
+    const m = document.createElement('div'); m.className = 'modal';
+    m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true');
+    m.innerHTML = '<h3></h3><div class="modal-body"></div><div class="modal-actions"></div>';
+    m.firstChild.textContent = o.title;
+    if(o.node) m.children[1].appendChild(o.node); else m.children[1].textContent = o.text || '';
+    const prev = document.activeElement;
+    let primary = o.actions[o.actions.length - 1], pb;
+    function done(v){
+      document.removeEventListener('keydown', key, true);
+      back.classList.add('out');
+      setTimeout(() => { back.remove(); if(prev && prev.focus) prev.focus(); }, 180);
+      res(v);
+    }
+    function key(e){
+      if(e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); done(o.actions[0].value); }
+      else if(e.key === 'Enter' && !/^(TEXTAREA|BUTTON)$/.test(e.target.tagName)){ e.preventDefault(); done(primary.value); }
+    }
+    o.actions.forEach(a => {
+      const b = document.createElement('button');
+      b.className = 'mbtn' + (a.primary ? ' primary' : '') + (a.danger ? ' danger' : '');
+      b.textContent = a.label; b.onclick = () => done(a.value);
+      m.lastChild.appendChild(b);
+      if(a.primary){ primary = a; pb = b; }
+    });
+    back.onmousedown = e => { if(e.target === back) done(o.actions[0].value); };
+    back.appendChild(m); document.body.appendChild(back);
+    document.addEventListener('keydown', key, true);
+    setTimeout(() => { const t = o.focus && m.querySelector(o.focus); (t || pb || m).focus(); }, 40);
+  });
+}
+function confirmModal(msg){
+  const parts = String(msg).split('\n\n'), verb = parts[0].split(' ')[0].replace(/\W/g, '');
+  return openModal({title: parts[0], text: parts.slice(1).join(' '), actions: [
+    {label:'Cancel', value:false},
+    {label:verb, value:true, primary:true, danger:/^(Delete|Erase)$/.test(verb)}
+  ]});
+}
+function alertModal(title, text){ return openModal({title, text, actions:[{label:'OK', value:true, primary:true}]}); }
+
+/* AI chat — key lives in its own localStorage entry, never in backups */
+const AIK = 'creamnotes.ai';
+let ai = Object.assign({provider:'anthropic', key:'', model:'claude-sonnet-5-5', base:'https://api.openai.com/v1', useNote:false},
+  (() => { try{ return JSON.parse(localStorage.getItem(AIK)) || {}; }catch(_){ return {}; } })());
+const aiSave = () => { try{ localStorage.setItem(AIK, JSON.stringify(ai)); }catch(_){} };
+let aiHist = [], aiBusy = false;
+const aiPanel = $('#ai-panel'), aiFab = $('#ai-fab'), aiMsgs = $('#ai-msgs'), aiInp = $('#ai-input');
+
+function aiToggle(open){
+  if(open === undefined) open = !aiPanel.classList.contains('open');
+  aiPanel.classList.toggle('open', open); aiFab.classList.toggle('open', open);
+  if(open) setTimeout(() => aiInp.focus(), 220);
+}
+function fmt(t){
+  return escapeHtml(t)
+    .replace(/```(?:\w+)?\n?([\s\S]*?)```/g, '<pre><code>$1</code></pre>')
+    .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
+}
+function aiBubble(role){
+  const empty = aiMsgs.querySelector('.ai-empty'); if(empty) empty.remove();
+  const d = document.createElement('div'); d.className = 'am ' + role;
+  d.innerHTML = '<div class="ab"></div>';
+  aiMsgs.appendChild(d); aiMsgs.scrollTo({top: aiMsgs.scrollHeight, behavior:'smooth'});
+  return d;
+}
+function aiFill(d, text){
+  d.classList.remove('typing');
+  d.firstChild.innerHTML = fmt(text);
+  if(d.classList.contains('assistant')){
+    const a = document.createElement('div'); a.className = 'aa';
+    a.innerHTML = '<button>Copy</button><button>Insert into note</button>';
+    a.children[0].onclick = () => navigator.clipboard.writeText(text).then(() => toast('Copied'), () => toast('Clipboard blocked', 'warn'));
+    a.children[1].onclick = () => { insertText(text); toast('Inserted into note'); };
+    d.appendChild(a);
+  }
+  aiMsgs.scrollTo({top: aiMsgs.scrollHeight, behavior:'smooth'});
+}
+async function aiCall(sys, hist){
+  const prov = /^gsk_/.test(ai.key) ? 'groq' : ai.provider;
+  const model = prov === 'groq' && /^(claude|gpt)/.test(ai.model) ? 'llama-3.3-70b-versatile' : ai.model;
+  let r;
+  if(prov === 'anthropic'){
+    r = await fetch('https://api.anthropic.com/v1/messages', {method:'POST', headers:{
+      'content-type':'application/json', 'x-api-key':ai.key, 'anthropic-version':'2023-06-01',
+      'anthropic-dangerous-direct-browser-access':'true'},
+      body: JSON.stringify({model:ai.model, max_tokens:2048, system:sys, messages:hist})});
+  }else{
+    r = await fetch((prov === 'groq' ? 'https://api.groq.com/openai/v1' : ai.base).replace(/\/+$/, '') + '/chat/completions', {method:'POST',
+      headers:{'content-type':'application/json', authorization:'Bearer ' + ai.key},
+      body: JSON.stringify({model, messages:[{role:'system', content:sys}].concat(hist)})});
+  }
+  const d = await r.json().catch(() => ({}));
+  if(!r.ok) throw new Error((d.error && d.error.message) || ('Request failed (' + r.status + ')'));
+  return prov === 'anthropic' ? d.content.filter(c => c.type === 'text').map(c => c.text).join('') : d.choices[0].message.content;
+}
+async function aiSend(){
+  const text = aiInp.value.trim();
+  if(!text || aiBusy) return;
+  if(!ai.key){ await aiSettings(); if(!ai.key) return; }
+  aiInp.value = ''; aiInp.style.height = '';
+  aiFill(aiBubble('user'), text); aiHist.push({role:'user', content:text});
+  aiBusy = true; $('#ai-send').disabled = true;
+  const t = aiBubble('assistant'); t.classList.add('typing'); t.firstChild.innerHTML = '<i></i><i></i><i></i>';
+  try{
+    const f = activeFile();
+    const sys = 'You are a concise, friendly writing assistant inside a notes app called Cream Notes.' +
+      (ai.useNote && f ? '\n\nThe user\'s current note, "' + f.name + '":\n\n' + f.content.slice(0, 30000) : '');
+    const reply = await aiCall(sys, aiHist);
+    aiHist.push({role:'assistant', content:reply}); aiFill(t, reply);
+  }catch(err){
+    aiHist.pop(); t.remove();
+    alertModal('The AI request failed', (err && err.message) || 'Check your connection, key and model name in AI settings.');
+  }
+  aiBusy = false; $('#ai-send').disabled = false; aiInp.focus();
+}
+async function aiSettings(){
+  const n = document.createElement('div'); n.className = 'ai-form';
+  n.innerHTML = '<label>Provider<select id="af-p"><option value="anthropic">Anthropic (Claude)</option><option value="groq">Groq</option><option value="openai">OpenAI-compatible</option></select></label>' +
+    '<label>API key<input id="af-k" type="password" autocomplete="off" placeholder="Paste your key (Groq keys start with gsk_)"></label>' +
+    '<label>Model<input id="af-m" spellcheck="false"></label>' +
+    '<label id="af-bl">Base URL<input id="af-b" spellcheck="false"></label>' +
+    '<p class="hint" style="margin:0">Your key stays in this browser’s local storage and is sent only to the provider above. It is never included in exports.</p>';
+  const q = x => n.querySelector(x);
+  q('#af-p').value = ai.provider; q('#af-k').value = ai.key; q('#af-m').value = ai.model; q('#af-b').value = ai.base;
+  const sync = () => { q('#af-bl').style.display = q('#af-p').value === 'openai' ? '' : 'none'; };
+  const DM = {anthropic:'claude-sonnet-5-5', groq:'llama-3.3-70b-versatile', openai:'gpt-4o-mini'};
+  q('#af-p').onchange = () => {
+    const m = q('#af-m');
+    if(!m.value || Object.values(DM).includes(m.value)) m.value = DM[q('#af-p').value];
+    sync();
+  };
+  q('#af-k').oninput = () => { if(/^gsk_/.test(q('#af-k').value.trim()) && q('#af-p').value !== 'groq'){ q('#af-p').value = 'groq'; q('#af-p').onchange(); } };
+  sync();
+  const ok = await openModal({title:'AI settings', node:n, focus:'#af-k', actions:[{label:'Cancel', value:false}, {label:'Save', value:true, primary:true}]});
+  if(!ok) return false;
+  ai.provider = q('#af-p').value; ai.key = q('#af-k').value.trim();
+  if(/^gsk_/.test(ai.key)) ai.provider = 'groq';
+  ai.model = q('#af-m').value.trim() || ai.model; ai.base = q('#af-b').value.trim() || ai.base;
+  aiSave(); toast('AI settings saved');
+  return true;
+}
+function initAI(){
+  aiFab.onclick = () => aiToggle();
+  $('#ai-cfg').onclick = aiSettings;
+  $('#ai-new').onclick = () => { aiHist = []; aiMsgs.innerHTML = '<div class="ai-empty">New chat. What shall we write?</div>'; };
+  $('#ai-send').onclick = aiSend;
+  const un = $('#ai-usenote'); un.checked = !!ai.useNote;
+  un.onchange = () => { ai.useNote = un.checked; aiSave(); };
+  aiInp.addEventListener('input', () => { aiInp.style.height = 'auto'; aiInp.style.height = Math.min(aiInp.scrollHeight, 120) + 'px'; });
+  aiInp.addEventListener('keydown', e => { if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); aiSend(); } });
+}
+document.addEventListener('keydown', e => {
+  const mod = e.ctrlKey || e.metaKey;
+  if(mod && e.key.toLowerCase() === 'b'){ e.preventDefault(); setSide(!state.settings.sideCollapsed); }
+  else if(mod && e.key === '/'){ e.preventDefault(); aiToggle(); }
+  else if(mod && e.key.toLowerCase() === 'k'){ e.preventDefault(); openPalette(); }
+  else if(e.key === 'Escape' && aiPanel.classList.contains('open') && aiPanel.contains(document.activeElement)){ aiToggle(false); editor.focus(); }
+});
+
+/* ══════════════════════════════════════════════════════════════
+   15c. BACKGROUNDS, WALLPAPERS, SHOPS
+   ══════════════════════════════════════════════════════════════ */
+const WALLS = [
+  {id:'dawn', name:'Dawn', css:'linear-gradient(135deg,#f6d5b8,#f1b8a0 45%,#c9a7c7)'},
+  {id:'meadow', name:'Meadow', css:'linear-gradient(160deg,#dfe8c4,#b9d3a0 50%,#8fb59a)'},
+  {id:'ocean', name:'Ocean', css:'linear-gradient(170deg,#cfe6ee,#8fc0d1 55%,#4f8aa3)'},
+  {id:'latte', name:'Latte', css:'radial-gradient(circle at 20% 15%,#f3e3cc,transparent 55%),radial-gradient(circle at 85% 90%,#d8b58f,transparent 55%),linear-gradient(#e9d6b8,#e9d6b8)'},
+  {id:'dusk', name:'Dusk', css:'linear-gradient(160deg,#2b2a4a,#5b4a7a 55%,#c1746f)'},
+  {id:'night', name:'Night', css:'radial-gradient(circle at 30% 20%,#2f3a5a,transparent 60%),radial-gradient(circle at 80% 85%,#3b2b4a,transparent 55%),linear-gradient(#161824,#161824)'},
+  {id:'aurora', name:'Aurora', css:'radial-gradient(ellipse at 20% 0%,#5de0b8aa,transparent 55%),radial-gradient(ellipse at 90% 30%,#7a6cf0aa,transparent 55%),linear-gradient(#0f1a2a,#0f1a2a)'},
+  {id:'stars', name:'Starfield', size:'53px 53px,89px 89px,auto', css:'radial-gradient(#fffc .8px,transparent 1.4px),radial-gradient(#fff7 .8px,transparent 1.4px),linear-gradient(#10131f,#1b1f33)'},
+  {id:'dots', name:'Dotted', size:'22px 22px,auto', css:'radial-gradient(#c9b99a 1.2px,transparent 1.6px),linear-gradient(#efe6d3,#efe6d3)'},
+  {id:'grid', name:'Graph paper', size:'26px 26px,26px 26px,auto', css:'linear-gradient(#0000000f 1px,transparent 1px),linear-gradient(90deg,#0000000f 1px,transparent 1px),linear-gradient(#f7f2e6,#f7f2e6)'},
+  {id:'lined', name:'Lined paper', size:'auto,auto', css:'repeating-linear-gradient(#0000 0 27px,#9fb3cf55 27px 28px),linear-gradient(#fbf8ef,#fbf8ef)'},
+  {id:'check', name:'Gingham', size:'40px 40px', css:'conic-gradient(#e6dcc6 25%,#efe6d3 0 50%,#e6dcc6 0 75%,#efe6d3 0)'},
+  {id:'stripe', name:'Stripes', size:'auto', css:'repeating-linear-gradient(45deg,#e8dcc4 0 10px,#efe6d3 10px 20px)'}
+];
+/* c = bg, panel, panel-2, editor, text, dim, border, accent, soft */
+const THEME_SHOP = [
+  {key:'sage', name:'Sage Garden', c:['#eef1e6','#e5e9d8','#d9dfc8','#f4f6ec','#2f3a2a','#85907a','#d6dcc3','#6b8f4e','#dde7cc']},
+  {key:'rose', name:'Rosé Latte', c:['#f8ecea','#f1dfdc','#e8d0cc','#fbf3f1','#43302f','#9b827f','#ead5d1','#c06a6a','#f3d9d6']},
+  {key:'mist', name:'Ocean Mist', c:['#e9f1f4','#dde9ee','#cfdfe6','#f1f7f9','#263840','#7a929c','#cddde4','#3f8aa6','#d3e7ef']},
+  {key:'lav', name:'Lavender Haze', c:['#f0ecf6','#e6e0ef','#d9d1e6','#f6f3fa','#342d44','#8d84a0','#dcd4e8','#8466b5','#e3daf1']},
+  {key:'solar', name:'Solar Cream', c:['#fdf6e3','#f5ecd2','#eadfc0','#fffaec','#4a4437','#93896f','#eadfc0','#b58900','#f3e5b8']},
+  {key:'ink', name:'Midnight Ink', dark:1, c:['#12141c','#0d0f15','#1b1e29','#161923','#dfe3ee','#7d849a','#262a38','#7aa2f7','#1f2a44']},
+  {key:'forest', name:'Forest Night', dark:1, c:['#141a16','#0f1411','#1d261f','#18201b','#dbe6d8','#7e9080','#26332a','#8fbf6a','#22301f']},
+  {key:'mocha', name:'Mocha', dark:1, c:['#1f1a17','#181310','#2a221d','#231d19','#eadccb','#9a8573','#35291f','#c98a5b','#3a2a1e']},
+  {key:'ember', name:'Ember', dark:1, c:['#1b1514','#140f0e','#271d1b','#1f1817','#f0dcd4','#a08278','#35262a','#e8704f','#3b2018']}
+];
+function shopVars(t){
+  const [bg, panel, p2, ed, tx, dim, bd, ac, soft] = t.c, d = t.dark, n = parseInt(ac.slice(1), 16);
+  return {'--bg':bg, '--panel':panel, '--panel-2':p2, '--editor-bg':ed, '--text':tx, '--text-dim':dim, '--border':bd,
+    '--accent':ac, '--accent-soft':soft, '--sel':'rgba(' + (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',.22)',
+    '--syn-str':d ? '#a9c07f' : '#5f8450', '--syn-kw':d ? '#e79267' : '#a35d3a', '--syn-num':d ? '#dcb26c' : '#a8751f',
+    '--syn-com':dim, '--syn-fn':d ? '#85b3c9' : '#3f6b80', '--syn-attr':d ? '#c39bd6' : '#7d5a8c',
+    '--syn-tag':d ? '#e79267' : '#a35d3a', '--syn-head':ac, '--syn-op':dim};
+}
+
+/* imported images live in their own storage entry (kept out of notes + backups) */
+const IMGK = 'creamnotes.imgs';
+let imgs = (() => { try{ return JSON.parse(localStorage.getItem(IMGK)) || {}; }catch(_){ return {}; } })();
+function saveImgs(){ try{ localStorage.setItem(IMGK, JSON.stringify(imgs)); return true; }catch(_){ return false; } }
+
+function wallOf(ref){
+  if(!ref) return null;
+  if(ref[0] === 'w'){ const w = WALLS.find(x => x.id === ref.slice(2)); return w && {img:w.css, size:w.size || 'cover'}; }
+  const m = imgs[ref.slice(2)];
+  return m && {img:'url("' + m.data + '")', size:'cover'};
+}
+function applyBG(){
+  const S = state.settings, r = document.documentElement.style;
+  [['side', '--side'], ['ed', '--ed']].forEach(([p, v]) => {
+    const mode = S[p + 'Mode'], w = mode === 'wall' ? wallOf(S[p + 'Wall']) : null;
+    if(mode === 'color') r.setProperty(v + '-bg', S[p + 'Color']); else r.removeProperty(v + '-bg');
+    if(w){ r.setProperty(v + '-img', w.img); r.setProperty(v + '-size', w.size); } else r.removeProperty(v + '-img');
+    r.setProperty(v + '-blur', (S[p + 'Blur'] || 0) + 'px');
+    r.setProperty(v + '-veil', String((S[p + 'Veil'] == null ? 50 : S[p + 'Veil']) / 100));
+    document.body.classList.toggle(p + '-wall', !!w);
+    const t = document.querySelector('[data-thumb="' + p + '"]');
+    if(t){ t.style.backgroundImage = w ? w.img : 'none'; t.style.backgroundSize = w ? w.size : 'cover'; }
+  });
+  const tc = document.querySelector('meta[name=theme-color]');
+  if(tc){ const c = getComputedStyle(document.documentElement).getPropertyValue('--panel').trim(); if(c) tc.content = c; }
+  $$('[data-when]').forEach(el => { const [k, v] = el.dataset.when.split(':'); el.hidden = S[k] !== v; });
+}
+function setWall(p, ref){
+  const S = state.settings; S[p + 'Wall'] = ref; S[p + 'Mode'] = 'wall';
+  applySettings(); wireSettingsValues(); scheduleSave();
+}
+
+function loadImg(file){
+  return new Promise((res, rej) => {
+    const u = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+      c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg', .8));
+    };
+    im.onerror = () => { URL.revokeObjectURL(u); rej(); };
+    im.src = u;
+  });
+}
+let impTarget = 'ed';
+async function addImg(file, target){
+  try{
+    const data = await loadImg(file), id = uid();
+    imgs[id] = {name:(file.name || 'Image').replace(/\.[^.]+$/, ''), data};
+    if(!saveImgs()){
+      delete imgs[id];
+      alertModal('Not enough storage', 'That image is too big to keep in this browser. Try a smaller one, or remove an image you no longer use.');
+      return;
+    }
+    setWall(target, 'i:' + id); toast('Image added'); renderShop();
+  }catch(_){ toast('Could not read that image'); }
+}
+$('#img-picker').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if(f) addImg(f, impTarget); });
+$$('[data-imp]').forEach(b => b.addEventListener('click', () => { impTarget = b.dataset.imp; $('#img-picker').click(); }));
+$$('[data-shop]').forEach(b => b.addEventListener('click', () => openShop('wall', b.dataset.shop)));
+$('#theme-shop').addEventListener('click', () => openShop('theme'));
+
+let shopKind = 'wall', shopTab = 'shop', shopTarget = 'ed';
+function openShop(kind, target){
+  if($('#shop')) return;
+  shopKind = kind; shopTab = 'shop'; if(target) shopTarget = target;
+  const back = document.createElement('div'); back.className = 'modal-back'; back.id = 'shop';
+  back.innerHTML = '<div class="modal shop"><div class="shop-head"><h3></h3><button class="icon-btn" aria-label="Close">✕</button></div><div class="shop-bar"></div><div class="shop-grid"></div><div class="modal-actions"><button class="mbtn primary">Done</button></div></div>';
+  const close = () => { document.removeEventListener('keydown', key, true); back.classList.add('out'); setTimeout(() => back.remove(), 180); };
+  const key = e => { if(e.key === 'Escape' && !document.querySelector('.modal-back:not(#shop)')){ e.preventDefault(); e.stopPropagation(); close(); } };
+  back.querySelector('.icon-btn').onclick = close; back.querySelector('.mbtn').onclick = close;
+  back.onmousedown = e => { if(e.target === back) close(); };
+  document.addEventListener('keydown', key, true);
+  document.body.appendChild(back); renderShop();
+}
+function renderShop(){
+  const el = $('#shop'); if(!el) return;
+  const S = state.settings, w = shopKind === 'wall', bar = el.querySelector('.shop-bar'), g = el.querySelector('.shop-grid');
+  el.querySelector('h3').textContent = w ? 'Wallpaper shop' : 'Theme shop';
+  bar.innerHTML = ''; g.innerHTML = '';
+  const seg = (items, cur, fn) => {
+    const d = document.createElement('div'); d.className = 'seg';
+    items.forEach(([v, l]) => { const b = document.createElement('button'); b.textContent = l; if(v === cur) b.className = 'on'; b.onclick = () => fn(v); d.appendChild(b); });
+    bar.appendChild(d);
+  };
+  if(w){
+    seg([['shop', 'Wallpapers'], ['mine', 'My images']], shopTab, v => { shopTab = v; renderShop(); });
+    seg([['side', 'Sidebar'], ['ed', 'Editor']], shopTarget, v => { shopTarget = v; renderShop(); });
+  }
+  bar.style.display = w ? '' : 'none';
+  const card = o => {
+    const c = document.createElement('div'); c.className = 'sc' + (o.on ? ' on' : ''); c.tabIndex = 0;
+    c.innerHTML = '<div class="sp">' + (o.html || '') + '</div><b></b><small></small>';
+    c.children[0].style.cssText = o.style || ''; c.children[1].textContent = o.name; c.children[2].textContent = o.sub || '';
+    c.onclick = o.click; c.onkeydown = e => { if(e.key === 'Enter') o.click(); };
+    if(o.del){ const x = document.createElement('button'); x.className = 'scx'; x.textContent = '✕'; x.title = 'Remove'; x.onclick = e => { e.stopPropagation(); o.del(); }; c.appendChild(x); }
+    g.appendChild(c);
+  };
+  const cur = S[shopTarget + 'Mode'] === 'wall' ? S[shopTarget + 'Wall'] : '';
+  const pick = ref => { setWall(shopTarget, ref); renderShop(); };
+  if(w && shopTab === 'shop') WALLS.forEach(x => card({
+    style:'background-image:' + x.css + ';background-size:' + (x.size || 'cover'), name:x.name,
+    sub: cur === 'w:' + x.id ? 'Applied' : 'Free', on: cur === 'w:' + x.id, click:() => pick('w:' + x.id)}));
+  if(w && shopTab === 'mine'){
+    card({html:'<span class="plus">＋</span>', name:'Import image…', sub:'JPG, PNG, WebP', click:() => { impTarget = shopTarget; $('#img-picker').click(); }});
+    Object.keys(imgs).forEach(id => card({
+      style:'background-image:url("' + imgs[id].data + '")', name:imgs[id].name,
+      sub: cur === 'i:' + id ? 'Applied' : 'Yours', on: cur === 'i:' + id, click:() => pick('i:' + id),
+      del: async () => {
+        if(!await confirmModal('Delete “' + imgs[id].name + '”?\n\nThis removes the image from this browser.')) return;
+        delete imgs[id]; saveImgs(); applySettings(); renderShop();
+      }}));
+  }
+  if(!w) THEME_SHOP.forEach(t => {
+    const id = 'shop-' + t.key, v = shopVars(t), inst = !!S.customThemes[id], act = S.theme === id;
+    card({style:'background:' + v['--editor-bg'],
+      html:'<i style="background:' + v['--panel'] + '"></i><u style="background:' + v['--accent'] + '"></u><s style="background:' + v['--text'] + '"></s>',
+      name:t.name, sub: act ? 'Active' : inst ? 'Installed · tap to apply' : 'Free · tap to get', on:act,
+      click:() => {
+        if(!S.customThemes[id]) S.customThemes[id] = {name:t.name, vars:v};
+        S.theme = id; applySettings(); rebuildThemeSelect(); wireSettingsValues(); scheduleSave();
+        toast('Theme “' + t.name + '” applied'); renderShop();
+      }});
+  });
+}
+
+/* ══════════════════════════════════════════════════════════════
+   15d. CURSOR, TRASH, AI ACTIONS, COMMAND PALETTE
+   ══════════════════════════════════════════════════════════════ */
+let ccOn = false;
+function applyCursor(){
+  const on = !!state.settings.customCursor && matchMedia('(pointer:fine)').matches;
+  document.body.classList.toggle('cc', on);
+  if(!on || ccOn) return;
+  ccOn = true;
+  const B = document.body, dot = document.createElement('div'), ring = document.createElement('div');
+  dot.className = 'cur-dot'; ring.className = 'cur-ring'; B.append(dot, ring); B.classList.add('cc-out');
+  let x = 0, y = 0, rx = 0, ry = 0, first = true;
+  addEventListener('pointermove', e => {
+    x = e.clientX; y = e.clientY;
+    if(first){ rx = x; ry = y; first = false; B.classList.remove('cc-out'); }
+    dot.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
+  });
+  (function tick(){
+    const k = B.classList.contains('reduce-motion') ? 1 : .2;
+    if(Math.abs(x - rx) + Math.abs(y - ry) > .05){ rx += (x - rx) * k; ry += (y - ry) * k; ring.style.transform = 'translate3d(' + rx + 'px,' + ry + 'px,0)'; }
+    requestAnimationFrame(tick);
+  })();
+  document.addEventListener('pointerover', e => {
+    const t = e.target; if(!t.closest) return;
+    B.classList.toggle('cc-text', !!t.closest('textarea,input:not([type=checkbox]):not([type=range]):not([type=color]):not([type=file])'));
+    ring.classList.toggle('hov', !!t.closest('button,a,select,label,.file-item,.folder,.sc,.pi,.ctx-item,#resizer,input[type=checkbox],input[type=range],input[type=color]'));
+  });
+  addEventListener('pointerdown', () => ring.classList.add('down'));
+  addEventListener('pointerup', () => ring.classList.remove('down'));
+  document.documentElement.addEventListener('mouseleave', () => B.classList.add('cc-out'));
+  document.documentElement.addEventListener('mouseenter', () => B.classList.remove('cc-out'));
+}
+
+/* trash */
+function ago(t){ const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; }
+function restoreFile(id, quiet){
+  const i = (state.trash || []).findIndex(t => t.file.id === id); if(i < 0) return;
+  const f = state.trash.splice(i, 1)[0].file; delete f._cut;
+  f.name = uniqueName(f.name); state.files.unshift(f);
+  renderFileList(); scheduleSave();
+  if(!quiet) openFile(f.id);
+  toast('Restored “' + f.name + '”');
+}
+function openTrash(){
+  const n = document.createElement('div'); n.style.cssText = 'max-height:340px;overflow:auto';
+  const draw = () => {
+    const T = state.trash || []; n.innerHTML = '<p class="hint" style="margin:0 0 6px">Deleted notes stay here for 30 days.</p>';
+    if(!T.length){ n.insertAdjacentHTML('beforeend', '<div class="tr-none">Trash is empty.</div>'); return; }
+    T.forEach(t => {
+      const r = document.createElement('div'); r.className = 'tr';
+      r.innerHTML = '<span></span><small></small><button class="mini">Restore</button><button class="mini danger">Delete</button>';
+      r.children[0].textContent = t.file.name; r.children[1].textContent = ago(t.at);
+      r.children[2].onclick = () => { restoreFile(t.file.id, true); draw(); };
+      r.children[3].onclick = () => { state.trash.splice(state.trash.indexOf(t), 1); scheduleSave(); draw(); };
+      n.appendChild(r);
+    });
+    const b = document.createElement('button'); b.className = 'mini danger'; b.style.marginTop = '12px'; b.textContent = 'Empty trash';
+    b.onclick = async () => { if(await confirmModal('Erase everything in Trash?\n\nThis cannot be undone.')){ state.trash = []; scheduleSave(); draw(); } };
+    n.appendChild(b);
+  };
+  draw();
+  openModal({title:'Trash', node:n, actions:[{label:'Close', value:true, primary:true}]});
+}
+$('#data-trash').addEventListener('click', openTrash);
+
+/* AI actions on the selection */
+const AI_P = {
+  rewrite:['Rewrite the text to be clearer and more polished, keeping its meaning, language and formatting.', 'Replace selection'],
+  grammar:['Fix spelling and grammar only. Keep the wording, language and formatting.', 'Replace selection'],
+  summarize:['Summarize the text concisely.', 'Replace selection'],
+  continue:['Continue the text naturally in the same voice, for about one short paragraph. Output only the continuation.', 'Insert']
+};
+async function aiAct(kind){
+  if(aiBusy) return;
+  const s = editor.selectionStart, e = editor.selectionEnd, sel = editor.value.slice(s, e);
+  if(kind !== 'continue' && !sel){ toast('Select some text first', 'warn'); return; }
+  if(!ai.key){ await aiSettings(); if(!ai.key) return; }
+  const src = sel || editor.value.slice(Math.max(0, s - 3000), s);
+  aiBusy = true; toast('Asking AI…');
+  let out;
+  try{
+    out = (await aiCall('You edit text inside a notes app. Reply with ONLY the resulting text: no preamble, no quotes, no code fences unless the text already had them.',
+      [{role:'user', content:AI_P[kind][0] + '\n\n---\n' + src}])).trim();
+  }catch(err){ aiBusy = false; alertModal('The AI request failed', (err && err.message) || 'Check your key and model in AI settings.'); return; }
+  aiBusy = false;
+  const n = document.createElement('div'); n.className = 'ai-prev'; n.textContent = out;
+  const ok = await openModal({title:'AI suggestion', node:n, actions:[{label:'Discard', value:false}, {label:AI_P[kind][1], value:true, primary:true}]});
+  if(!ok) return;
+  editor.focus();
+  if(kind === 'continue'){ editor.setSelectionRange(e, e); insertText((sel ? '\n\n' : (e && !/\s$/.test(editor.value.slice(0, e)) ? ' ' : '')) + out); }
+  else{ editor.setSelectionRange(s, e); insertText(out); }
+}
+
+/* command palette */
+function openPalette(){
+  if($('#pal')) return;
+  const S = state.settings;
+  const cmds = [
+    ['New note', () => newFile('Untitled.md', '')], ['New folder', newFolder], ['Install app', installApp], ['Toggle sidebar', () => setSide(!S.sideCollapsed)],
+    ['Toggle AI chat', () => aiToggle()], ['Open settings', openSettings], ['Open Trash', openTrash],
+    ['Wallpaper shop', () => openShop('wall')], ['Theme shop', () => openShop('theme')],
+    ['AI: Rewrite selection', () => aiAct('rewrite')], ['AI: Fix grammar', () => aiAct('grammar')],
+    ['AI: Summarize selection', () => aiAct('summarize')], ['AI: Continue writing', () => aiAct('continue')],
+    ['Export this note', () => exportFile(state.activeId)], ['Export all data', exportAll],
+    ['Import files…', () => $('#file-picker').click()]
+  ].map(([n, f]) => ({n, f, k:'Action'}));
+  Object.keys(BUILTIN_THEMES).concat(Object.keys(S.customThemes)).forEach(id => cmds.push({n:'Theme: ' + getTheme(id).name, k:'Theme',
+    f:() => { S.theme = id; applySettings(); rebuildThemeSelect(); wireSettingsValues(); scheduleSave(); }}));
+  state.files.forEach(f => cmds.push({n:f.name, k:'Note', f:() => openFile(f.id)}));
+
+  const back = document.createElement('div'); back.className = 'modal-back pal-back'; back.id = 'pal';
+  back.innerHTML = '<div class="modal pal"><input placeholder="Type a command or note name…" spellcheck="false" autocomplete="off"><div class="pal-list"></div></div>';
+  const inp = back.querySelector('input'), list = back.querySelector('.pal-list');
+  let sel = 0, shown = [];
+  const mark = () => { Array.from(list.children).forEach((d, i) => d.classList.toggle('on', i === sel)); const o = list.children[sel]; if(o && o.scrollIntoView) o.scrollIntoView({block:'nearest'}); };
+  const close = () => { document.removeEventListener('keydown', key, true); back.classList.add('out'); setTimeout(() => back.remove(), 180); };
+  const run = i => { const c = shown[i]; if(!c) return; close(); setTimeout(c.f, 60); };
+  const draw = () => {
+    const q = inp.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    shown = cmds.filter(c => q.every(w => c.n.toLowerCase().includes(w))).slice(0, 40);
+    sel = Math.min(sel, Math.max(0, shown.length - 1)); list.innerHTML = '';
+    shown.forEach((c, i) => {
+      const d = document.createElement('div'); d.className = 'pi' + (i === sel ? ' on' : ''); d.innerHTML = '<span></span><em></em>';
+      d.children[0].textContent = c.n; d.children[1].textContent = c.k;
+      d.onmousemove = () => { if(sel !== i){ sel = i; mark(); } }; d.onclick = () => run(i);
+      list.appendChild(d);
+    });
+    if(!shown.length) list.innerHTML = '<div class="pal-none">Nothing found</div>';
+  };
+  function key(e){
+    if(document.querySelector('.modal-back:not(#pal)')) return;
+    if(e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); close(); }
+    else if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); if(shown.length){ sel = (sel + (e.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length; mark(); } }
+    else if(e.key === 'Enter'){ e.preventDefault(); run(sel); }
+  }
+  inp.addEventListener('input', () => { sel = 0; draw(); });
+  back.onmousedown = e => { if(e.target === back) close(); };
+  document.addEventListener('keydown', key, true);
+  document.body.appendChild(back); draw(); inp.focus();
+}
+
+/* ══════════════════════════════════════════════════════════════
+   15e. FOLDERS
+   ══════════════════════════════════════════════════════════════ */
+async function promptModal(title, value, label){
+  const n = document.createElement('div'); n.className = 'ai-form';
+  n.innerHTML = '<label>Name<input spellcheck="false" autocomplete="off" maxlength="60"></label>';
+  const i = n.querySelector('input'); i.value = value || '';
+  setTimeout(() => i.select(), 70);
+  const ok = await openModal({title, node:n, focus:'input', actions:[{label:'Cancel', value:false}, {label:label || 'Save', value:true, primary:true}]});
+  return ok ? i.value.trim() : null;
+}
+async function newFolder(){
+  const name = await promptModal('New folder', '', 'Create'); if(!name) return null;
+  const fo = {id:uid(), name, open:true}; FD().push(fo);
+  renderFileList(); scheduleSave(); toast('Folder “' + name + '” created');
+  return fo;
+}
+async function renameFolder(id){
+  const fo = FD().find(x => x.id === id); if(!fo) return;
+  const name = await promptModal('Rename folder', fo.name); if(!name) return;
+  fo.name = name; renderFileList(); scheduleSave();
+}
+async function deleteFolder(id){
+  const fo = FD().find(x => x.id === id); if(!fo) return;
+  if(!await confirmModal('Delete folder “' + fo.name + '”?\n\nIts notes stay in your list.')) return;
+  state.files.forEach(f => { if(f.folder === id) delete f.folder; });
+  state.folders = FD().filter(x => x.id !== id);
+  renderFileList(); scheduleSave(); toast('Folder deleted');
+}
+function newInFolder(id){
+  const fo = FD().find(x => x.id === id); if(!fo) return;
+  fo.open = true; const f = newFile('Untitled.md', ''); f.folder = id; renderFileList(); scheduleSave();
+}
+function moveFile(f, fid){
+  const fo = fid && FD().find(x => x.id === fid);
+  if(fo){ f.folder = fid; fo.open = true; } else delete f.folder;
+  renderFileList(); scheduleSave();
+  toast(fo ? 'Moved to “' + fo.name + '”' : 'Removed from folder');
+}
+async function moveDialog(id){
+  const f = state.files.find(x => x.id === id); if(!f) return;
+  if(!FD().length){ const fo = await newFolder(); if(fo) moveFile(f, fo.id); return; }
+  const n = document.createElement('div'); n.className = 'ai-form';
+  n.innerHTML = '<label>Folder<select><option value="">No folder</option></select></label>';
+  const sel = n.querySelector('select');
+  FD().forEach(fo => { const o = document.createElement('option'); o.value = fo.id; o.textContent = fo.name; sel.appendChild(o); });
+  sel.value = FD().some(x => x.id === f.folder) ? f.folder : '';
+  const ok = await openModal({title:'Move “' + f.name + '”', node:n, focus:'select', actions:[{label:'Cancel', value:false}, {label:'Move', value:true, primary:true}]});
+  if(ok) moveFile(f, sel.value);
+}
+function folderMenu(x, y, id){
+  showMenu(x, y, [
+    {label:'New note here', action:() => newInFolder(id)},
+    {label:'Rename', action:() => renameFolder(id)},
+    '-',
+    {label:'Delete folder', danger:true, action:() => deleteFolder(id)}
+  ]);
+}
+$('#btn-folder').addEventListener('click', newFolder);
+
+/* ══════════════════════════════════════════════════════════════
+   15f. PWA — install, offline, updates
+   ══════════════════════════════════════════════════════════════ */
+let deferredInstall = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; $('#pwa-install').hidden = false; });
+addEventListener('appinstalled', () => { deferredInstall = null; $('#pwa-install').hidden = true; toast('Cream Notes installed'); });
+async function installApp(){
+  if(deferredInstall){ const p = deferredInstall; deferredInstall = null; $('#pwa-install').hidden = true; p.prompt(); return; }
+  if(matchMedia('(display-mode: standalone)').matches){ toast('Already running as an app'); return; }
+  alertModal('Install Cream Notes', /iphone|ipad/i.test(navigator.userAgent)
+    ? 'In Safari, tap the Share button, then “Add to Home Screen”.'
+    : 'Open Cream Notes from a web address (https:// or localhost), then choose “Install app” from your browser’s address bar or menu.');
+}
+$('#pwa-install').addEventListener('click', installApp);
+addEventListener('offline', () => toast('You’re offline — notes still save on this device', 'warn'));
+addEventListener('online', () => toast('Back online'));
+if('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){
+  const hadCtl = !!navigator.serviceWorker.controller; let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if(hadCtl && !reloading){ reloading = true; location.reload(); } });
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js').then(reg => {
+    reg.addEventListener('updatefound', () => {
+      const w = reg.installing;
+      if(w) w.addEventListener('statechange', () => {
+        if(w.state === 'installed' && navigator.serviceWorker.controller)
+          toast('A new version is ready', 'ok', {label:'Reload', fn:() => w.postMessage('skip')});
+      });
+    });
+  }).catch(() => {}));
+}
+if(new URLSearchParams(location.search).get('action') === 'new')
+  setTimeout(() => { newFile('Untitled.md', ''); history.replaceState(null, '', location.pathname); }, 300);
+
+function boot(){
+  state = load();
+  if(state.settings.sideCollapsed === undefined) state.settings.sideCollapsed = innerWidth <= 720;
+  state.trash = (state.trash || []).filter(t => t && t.file && Date.now() - t.at < 30 * 864e5);
+
+  // language select
+  langEl.innerHTML = '';
+  Object.keys(LANG_LABELS).forEach(k => {
+    const o = document.createElement('option');
+    o.value = k; o.textContent = LANG_LABELS[k];
+    langEl.appendChild(o);
+  });
+
+  applySettings();
+  rebuildThemeSelect();
+  wireSettings();
+  setSide(state.settings.sideCollapsed, true);
+  initAI();
+  renderFileList();
+
+  const startId = state.files.some(f => f.id === state.activeId) ? state.activeId : state.files[0].id;
+  openFile(startId);
+
+  saveNow();
+}
+
+boot();
+
+})();
+</script>
+</body>
+</html>
